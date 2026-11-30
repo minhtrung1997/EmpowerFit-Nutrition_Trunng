@@ -42,3 +42,8 @@ Pushes to `main` deploy automatically through GitHub Actions when application co
 ## Contact
 
 House of Health Well Pro — 85 Tan Cang St
+
+## MCP integration
+
+Agents can save participant profiles, record a dated food diary, and export a
+Vietnamese PDF. See [MCP setup and connection examples](docs/MCP.md).

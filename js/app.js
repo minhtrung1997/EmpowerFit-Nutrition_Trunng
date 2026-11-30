@@ -296,11 +296,18 @@ function updateClientState() {
 
 function recalculate() {
   updateClientState();
-  // Client details can be entered before all calculation fields are complete.
-  // Persist them immediately instead of only saving meal-plan changes.
-  saveStateToCache();
   const { weight, height, age, sex, activity, goal } = state.client;
-  if (!weight || !height || !age || !activity || !goal) return;
+  if (!weight || !height || !age || !sex || !activity || !goal) {
+    state.targets = null;
+    for (const id of ['bmrDisplay', 'tdeeDisplay', 'targetCalDisplay', 'targetProteinDisplay', 'targetCarbsDisplay', 'targetFatDisplay']) {
+      document.getElementById(id).textContent = '—';
+    }
+    for (const field of ['calories', 'protein', 'carbs', 'fat']) {
+      document.getElementById('bar_' + field).style.width = '0%';
+    }
+    saveStateToCache();
+    return;
+  }
 
   const bmr = calculateBMR(weight, height, age, sex);
   const tdee = calculateTDEE(bmr, activity);
@@ -329,6 +336,7 @@ function recalculate() {
 
   updateDayTotalsBar();
   updateAllMealTotals();
+  saveStateToCache();
 }
 
 function updateDayTotalsBar() {
@@ -552,6 +560,10 @@ function resetToCalculated() {
 // ============================================================
 // PDF GENERATION
 // ============================================================
+function escapePrintText(value) {
+  return String(value).replace(/[&<>]/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[character]);
+}
+
 function generatePDF() {
   updateClientState();
   const { name, age, sex, weight, height, activity, goal, notes } = state.client;
@@ -627,7 +639,7 @@ function generatePDF() {
     <html>
     <head>
       <meta charset="UTF-8">
-      <title>House of Health Well Pro - Nutrition Plan - ${name}</title>
+      <title>House of Health Well Pro - Nutrition Plan - ${escapePrintText(name)}</title>
       <style>
         @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@300;400;500;600&display=swap');
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -701,7 +713,7 @@ function generatePDF() {
         </div>
 
         <div class="client-grid">
-          <div class="client-card"><label>Client</label><span>${name}</span></div>
+          <div class="client-card"><label>Client</label><span>${escapePrintText(name)}</span></div>
           <div class="client-card"><label>Goal</label><span>${goal}</span></div>
           <div class="client-card"><label>Weight</label><span>${weight} kg</span></div>
           <div class="client-card"><label>Activity Level</label><span>${activity}</span></div>
@@ -754,7 +766,7 @@ function generatePDF() {
         ${notes ? `
           <div class="notes-box">
             <h3>Coach Notes</h3>
-            <p>${notes}</p>
+            <p>${escapePrintText(notes)}</p>
           </div>
         ` : ''}
 
@@ -855,7 +867,7 @@ function loadStateFromCache() {
     // Restore UI from cached state
     if (state.client.name) document.getElementById('clientName').value = state.client.name;
     if (state.client.age) document.getElementById('clientAge').value = state.client.age;
-    if (state.client.sex) document.getElementById('clientSex').value = state.client.sex;
+    if (typeof state.client.sex === 'string') document.getElementById('clientSex').value = state.client.sex;
     if (state.client.weight) document.getElementById('clientWeight').value = state.client.weight;
     if (state.client.height) document.getElementById('clientHeight').value = state.client.height;
     if (state.client.activity) document.getElementById('clientActivity').value = state.client.activity;
@@ -918,8 +930,8 @@ function printDiary() {
   const cf = getCoachFactors();
   const factors = 'Nấu vừa Cal×' + cf.moderate.calories + ' Pro×' + cf.moderate.protein + ' | Nấu kỹ Cal×' + cf.intense.calories + ' Pro×' + cf.intense.protein;
 
-  const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Diary - ' + name + '</title><style>body{font-family:Arial,sans-serif;font-size:13px;padding:30px;max-width:800px;margin:auto}h1{color:#2e7d32;font-size:20px}h2{font-size:14px;margin:16px 0 6px;color:#1a2e1a}table{margin-bottom:8px}td,th{padding:4px 6px;border-bottom:1px solid #ccc}@media print{body{-webkit-print-color-adjust:exact}}</style></head><body>' +
-    '<h1>🇻🇳 Nutrition Diary — ' + name + '</h1>' +
+  const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Diary - ' + escapePrintText(name) + '</title><style>body{font-family:Arial,sans-serif;font-size:13px;padding:30px;max-width:800px;margin:auto}h1{color:#2e7d32;font-size:20px}h2{font-size:14px;margin:16px 0 6px;color:#1a2e1a}table{margin-bottom:8px}td,th{padding:4px 6px;border-bottom:1px solid #ccc}@media print{body{-webkit-print-color-adjust:exact}}</style></head><body>' +
+    '<h1>🇻🇳 Nutrition Diary — ' + escapePrintText(name) + '</h1>' +
     '<p><strong>Date:</strong> ' + date + ' | <strong>Weight:</strong> ' + weight + 'kg | <strong>Height:</strong> ' + height + 'cm | <strong>Age:</strong> ' + age + ' | <strong>Sex:</strong> ' + sex + '</p>' +
     '<p><strong>Activity:</strong> ' + activity + ' | <strong>Goal:</strong> ' + goal + '</p>' +
     '<p><strong>Target Formula:</strong> ' + mode + ' | <strong>Food Mode:</strong> ' + calibMode + ' | <strong>Coach Factors:</strong> ' + factors + '</p>' +
@@ -947,7 +959,7 @@ function printCalcLog() {
   const mode = state.targetFormula;
   const calibMode = state.calibrationMode;
 
-  let log = '<h1>📐 Calculation Log — ' + (name || 'Client') + '</h1>';
+  let log = '<h1>📐 Calculation Log — ' + escapePrintText(name || 'Client') + '</h1>';
   log += '<h2>Step 1: BMR (Mifflin-St Jeor)</h2>';
   if (sex === 'male') {
     log += '<p>BMR = 10 × ' + weight + ' + 6.25 × ' + height + ' - 5 × ' + age + ' + 5 = <strong>' + Math.round(bmr) + ' kcal</strong></p>';
@@ -1010,3 +1022,68 @@ function printCalcLog() {
   win.document.close();
   setTimeout(function() { win.print(); }, 400);
 }
+
+// Import a profile explicitly so the browser's draft stays under the coach's control.
+document.addEventListener('DOMContentLoaded', async () => {
+  try {
+    const status = await fetch('/api/mcp/status', { cache: 'no-store' });
+    if (!status.ok || !(await status.json()).enabled) return;
+  } catch {
+    return;
+  }
+
+  const importer = document.createElement('details');
+  importer.className = 'mcp-profile-import';
+  importer.innerHTML = `
+    <summary>Nạp hồ sơ từ MCP</summary>
+    <form class="form-grid">
+      <label class="form-group">Mã hồ sơ <input name="profileId" required></label>
+      <label class="form-group">Khóa MCP <input name="token" type="password" autocomplete="off" required></label>
+      <div><button type="submit" class="btn btn-secondary">Nạp vào biểu mẫu</button></div>
+      <div role="status"></div>
+    </form>
+  `;
+  document.getElementById('clientName').closest('.form-grid').after(importer);
+
+  const form = importer.querySelector('form');
+  const message = importer.querySelector('[role="status"]');
+  const submit = importer.querySelector('button');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = form.elements.profileId.value.trim();
+    const token = form.elements.token.value.trim();
+    form.elements.token.value = '';
+    submit.disabled = true;
+    message.textContent = 'Đang tải hồ sơ…';
+    try {
+      const response = await fetch('/api/mcp/profiles/' + encodeURIComponent(id), {
+        headers: { Authorization: 'Bearer ' + token },
+        cache: 'no-store',
+        credentials: 'omit',
+      });
+      if (!response.ok) {
+        message.textContent = response.status === 401 ? 'Khóa MCP không hợp lệ.' : 'Không tìm thấy hồ sơ.';
+        return;
+      }
+      const profile = await response.json();
+      if (state.client.name || Object.values(state.meals).some(items => items.length)) {
+        const confirmed = window.confirm('Nạp hồ sơ của ' + profile.name
+          + '? Thao tác này sẽ thay thông tin trong biểu mẫu và giữ thực đơn đang soạn.');
+        if (!confirmed) {
+          message.textContent = 'Đã hủy nạp hồ sơ.';
+          return;
+        }
+      }
+      for (const field of ['name', 'age', 'sex', 'weight', 'height', 'activity', 'goal', 'notes']) {
+        const input = document.getElementById('client' + field[0].toUpperCase() + field.slice(1));
+        input.value = profile[field] ?? '';
+      }
+      recalculate();
+      message.textContent = 'Đã nạp hồ sơ của ' + profile.name + '.';
+    } catch {
+      message.textContent = 'Không thể kết nối để nạp hồ sơ.';
+    } finally {
+      submit.disabled = false;
+    }
+  });
+});

@@ -1,1 +1,5 @@
 deep-translator==1.11.4
+mcp==1.28.1
+psycopg[binary]>=3.2,<4
+reportlab>=4.4.9,<5
+uvicorn>=0.38,<1

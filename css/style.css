@@ -611,3 +611,15 @@ overflow: visible;
 }
 
 .print-buttons-grid { margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+.mcp-profile-import {
+  margin-top: 16px;
+}
+
+.mcp-profile-import summary {
+  cursor: pointer;
+}
+
+.mcp-profile-import form {
+  margin-top: 12px;
+}
