@@ -416,36 +416,56 @@ function removeFoodItem(mealId, index) {
   saveStateToCache();
 }
 
+function createTextElement(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
 function renderMealItems(mealId) {
   const container = document.getElementById(`meal_items_${mealId}`);
   if (!container) return;
   const items = state.meals[mealId];
 
   if (items.length === 0) {
-    container.innerHTML = '<div class="empty-meal">No foods added yet</div>';
+    container.replaceChildren(createTextElement('div', 'empty-meal', 'No foods added yet'));
     return;
   }
 
-  container.innerHTML = items.map((item, idx) => {
+  const rows = items.map((item, idx) => {
     const macros = calculateFoodMacros(item.food, item.grams, item.cookingMethod);
     const unit = FOOD_DATABASE[item.food]?.unit || VN_FOOD_CACHE[item.food]?.unit || 'g';
-    const prep = normalizePrepMethod(item.cookingMethod);
-    const prepText = state.calibrationMode === 'coach' ? `<span class="food-amount">${getPrepLabel(prep)}</span>` : '';
-    const macroText = macros
-      ? `<span>${formatMacro(macros.calories)} kcal</span><span>P: ${formatMacro(macros.protein)}g</span><span>C: ${formatMacro(macros.carbs)}g</span><span>F: ${formatMacro(macros.fat)}g</span>`
-      : '<span style="color:var(--danger)">⚠ Data unavailable (re-search food)</span>';
-    return `
-      <div class="food-item">
-        <div class="food-item-name">
-          <span class="food-name">${item.food}</span>
-          <span class="food-amount">${item.grams} ${unit}</span>
-          ${prepText}
-        </div>
-        <div class="food-item-macros">${macroText}</div>
-        <button class="remove-btn" onclick="removeFoodItem('${mealId}', ${idx})">✕</button>
-      </div>
-    `;
-  }).join('');
+
+    const name = createTextElement('div', 'food-item-name', '');
+    name.append(
+      createTextElement('span', 'food-name', item.food),
+      createTextElement('span', 'food-amount', `${item.grams} ${unit}`),
+    );
+    if (state.calibrationMode === 'coach') {
+      name.append(createTextElement('span', 'food-amount', getPrepLabel(item.cookingMethod)));
+    }
+
+    const nutrients = createTextElement('div', 'food-item-macros', '');
+    if (macros) {
+      const labels = [`${formatMacro(macros.calories)} kcal`, `P: ${formatMacro(macros.protein)}g`,
+        `C: ${formatMacro(macros.carbs)}g`, `F: ${formatMacro(macros.fat)}g`];
+      nutrients.append(...labels.map(label => createTextElement('span', '', label)));
+    } else {
+      const warning = createTextElement('span', '', '⚠ Data unavailable (re-search food)');
+      warning.style.color = 'var(--danger)';
+      nutrients.append(warning);
+    }
+
+    const remove = createTextElement('button', 'remove-btn', '✕');
+    remove.type = 'button';
+    remove.addEventListener('click', () => removeFoodItem(mealId, idx));
+
+    const row = createTextElement('div', 'food-item', '');
+    row.append(name, nutrients, remove);
+    return row;
+  });
+  container.replaceChildren(...rows);
 }
 
 // ============================================================
@@ -505,26 +525,26 @@ function showSuggestions(mealId) {
 }
 
 function renderSuggestions(dropdown, mealId, suggestions) {
-  if (suggestions.length === 0) {
-    dropdown.style.display = 'none';
-    return;
-  }
-  dropdown.innerHTML = suggestions.map((name, i) => {
+  const rows = suggestions.map(name => {
     const food = FOOD_DATABASE[name] || VN_FOOD_CACHE[name];
     const isLive = !!VN_FOOD_CACHE[name];
-    const sourceTag = isLive ? '<span class="sug-tag sug-tag-live">🇻🇳 Online</span>' : '<span class="sug-tag sug-tag-local">Local</span>';
+    const source = createTextElement(
+      'span', isLive ? 'sug-tag sug-tag-live' : 'sug-tag sug-tag-local',
+      isLive ? '🇻🇳 Online' : 'Local',
+    );
+    const label = createTextElement('span', 'sug-name', name + ' ');
+    label.append(source);
+
     const perLabel = food.unit === 'serving' ? '/ serving' : '/ 100 ' + food.unit;
-    return `
-      <div class="suggestion-item" data-index="${i}">
-        <span class="sug-name">${name} ${sourceTag}</span>
-        <span class="sug-macros">${food.calories} kcal | P:${food.protein}g C:${food.carbs}g F:${food.fat}g ${perLabel}</span>
-      </div>
-    `;
-  }).join('');
-  dropdown.style.display = 'block';
-  dropdown.querySelectorAll('.suggestion-item').forEach(el => {
-    el.onclick = () => selectFood(mealId, suggestions[el.dataset.index]);
+    const macros = createTextElement('span', 'sug-macros',
+      `${food.calories} kcal | P:${food.protein}g C:${food.carbs}g F:${food.fat}g ${perLabel}`);
+    const row = createTextElement('div', 'suggestion-item', '');
+    row.append(label, macros);
+    row.addEventListener('click', () => selectFood(mealId, name));
+    return row;
   });
+  dropdown.replaceChildren(...rows);
+  dropdown.style.display = rows.length ? 'block' : 'none';
 }
 
 function selectFood(mealId, foodName) {
@@ -587,8 +607,8 @@ function generatePDF() {
       const prep = state.calibrationMode === 'coach' ? ' (' + getPrepLabel(item.cookingMethod) + ')' : '';
       return `
         <tr>
-          <td style="padding:6px 8px;border-bottom:1px solid #b0d4b0;">${item.food}${prep}</td>
-          <td style="padding:6px 8px;border-bottom:1px solid #b0d4b0;text-align:center;">${item.grams}${unit}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #b0d4b0;">${escapePrintText(item.food)}${prep}</td>
+          <td style="padding:6px 8px;border-bottom:1px solid #b0d4b0;text-align:center;">${escapePrintText(item.grams + unit)}</td>
           <td style="padding:6px 8px;border-bottom:1px solid #b0d4b0;text-align:center;">${formatMacro(m.calories)}</td>
           <td style="padding:6px 8px;border-bottom:1px solid #b0d4b0;text-align:center;">${formatMacro(m.protein)}g</td>
           <td style="padding:6px 8px;border-bottom:1px solid #b0d4b0;text-align:center;">${formatMacro(m.carbs)}g</td>
@@ -920,7 +940,7 @@ function printDiary() {
       const m = calculateFoodMacros(item.food, item.grams, item.cookingMethod);
       const unit = FOOD_DATABASE[item.food]?.unit || VN_FOOD_CACHE[item.food]?.unit || 'g';
       const cook = state.calibrationMode === 'coach' ? ' (' + getPrepLabel(item.cookingMethod) + ')' : '';
-      return '<tr><td>' + item.food + cook + '</td><td style="text-align:center">' + item.grams + ' ' + unit + '</td><td style="text-align:center">' + formatMacro(m.calories) + '</td><td style="text-align:center">' + formatMacro(m.protein) + 'g</td><td style="text-align:center">' + formatMacro(m.carbs) + 'g</td><td style="text-align:center">' + formatMacro(m.fat) + 'g</td></tr>';
+      return '<tr><td>' + escapePrintText(item.food) + cook + '</td><td style="text-align:center">' + escapePrintText(item.grams + ' ' + unit) + '</td><td style="text-align:center">' + formatMacro(m.calories) + '</td><td style="text-align:center">' + formatMacro(m.protein) + 'g</td><td style="text-align:center">' + formatMacro(m.carbs) + 'g</td><td style="text-align:center">' + formatMacro(m.fat) + 'g</td></tr>';
     }).join('');
     mealsHtml += '<h3 style="margin:12px 0 4px;color:#2e7d32;">' + slot.label + ' — ' + formatMacro(t.calories) + ' kcal</h3>';
     mealsHtml += '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#dceadc;"><th style="padding:4px 6px;text-align:left">Food</th><th>Amount</th><th>kcal</th><th>Pro</th><th>Carbs</th><th>Fat</th></tr></thead><tbody>' + rows + '</tbody></table>';
@@ -1007,7 +1027,7 @@ function printCalcLog() {
           var prep = normalizePrepMethod(item.cookingMethod);
           var factors = getCoachFactors()[prep] || {};
           var note = isHerbalifeFood(item.food, food) ? 'Herbalife product: no adjustment' : 'calories×' + factors.calories + ', protein×' + factors.protein;
-          log += '<p style="font-size:11px;color:#555">  → ' + item.food + ': ' + getPrepLabel(prep) + ', ' + note + '</p>';
+          log += '<p style="font-size:11px;color:#555">  → ' + escapePrintText(item.food) + ': ' + getPrepLabel(prep) + ', ' + note + '</p>';
         }
       });
     }
