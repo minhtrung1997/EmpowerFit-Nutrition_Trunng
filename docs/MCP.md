@@ -1,7 +1,7 @@
 # EmpowerFit MCP
 
-Bản pilot cho một coach quản lý nhiều hồ sơ. AI ghi dữ liệu vào kho nhật ký theo
-ngày. Coach có thể nạp hồ sơ đó vào biểu mẫu trên web bằng mã hồ sơ và khóa MCP.
+Bản pilot cho một coach quản lý nhiều hồ sơ. Agent quản lý hồ sơ, ghi nhật ký
+theo ngày và xuất PDF qua MCP. Giữ khóa MCP trong cấu hình riêng của agent.
 
 | Công cụ | Dùng để |
 | --- | --- |
@@ -53,11 +53,8 @@ OpenAI Responses API, dùng tool `type: "mcp"`, `server_label: "empowerfit"`,
 > Tạo hồ sơ thử cho Nguyễn An, ghi bữa trưa 01/12/2026 gồm cơm 150 g và cá lóc
 > 120 g. Để trống calo và đạm rồi gửi link PDF.
 
-Khi cần nạp hồ sơ, lấy UUID từ `list_profiles` hoặc `save_profile`. Mở
-**Nạp hồ sơ từ MCP** trong mục **Client Details**, nhập mã và khóa.
-Biểu mẫu web là bản nháp riêng trong trình duyệt. Thao tác nạp áp dụng cho hồ sơ;
-nhật ký và PDF đọc từ kho MCP. Các bản ghi web cũ vẫn nằm trong trình duyệt nơi
-đã tạo.
+Planner trên web dùng bản nháp lưu trong trình duyệt. Hồ sơ tạo qua MCP được
+xem và cập nhật từ agent bằng `get_profile` và `save_profile`.
 
 URL `authenticated_pdf_url` trả tệp với `Authorization: Bearer …`. URL
 `download_url` mở trang tải cho người dùng và cấp quyền tải báo cáo đó cho người

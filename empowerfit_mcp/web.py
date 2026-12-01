@@ -113,9 +113,6 @@ def create_app(fetch_vn_food, port: int):
     async def home(_):
         return FileResponse(ROOT / "index.html")
 
-    async def status(_):
-        return JSONResponse({"enabled": True}, headers=PRIVATE)
-
     async def vn_food(request: Request):
         name = request.query_params.get("name", "")
         page = request.query_params.get("page", "1")
@@ -124,15 +121,6 @@ def create_app(fetch_vn_food, port: int):
         except OSError:
             return JSONResponse({"error": "Vietnamese food service unavailable."}, status_code=502)
         return Response(body, media_type="application/json", headers={"Access-Control-Allow-Origin": "*"})
-
-    async def profile(request: Request):
-        if not authorized(request.scope):
-            return unauthorized()
-        try:
-            result = await run_in_threadpool(store.get_profile, request.path_params["profile_id"])
-        except ValueError:
-            return JSONResponse({"error": "Profile not found."}, status_code=404, headers=PRIVATE)
-        return JSONResponse(result, headers=PRIVATE)
 
     async def pdf_response(profile_id: UUID, day: date):
         try:
@@ -181,8 +169,6 @@ def create_app(fetch_vn_food, port: int):
         Route("/", home),
         Route("/index.html", home),
         Route("/api/vn-food", vn_food),
-        Route("/api/mcp/status", status),
-        Route("/api/mcp/profiles/{profile_id:uuid}", profile),
         Route("/api/mcp/reports/{profile_id:uuid}/{day}.pdf", authenticated_pdf),
         Route("/reports/download", download_page),
         Route("/reports/download", download_report, methods=["POST"]),
