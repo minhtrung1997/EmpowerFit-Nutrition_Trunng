@@ -78,6 +78,7 @@ def create_app(fetch_vn_food, port: int):
         ),
         stateless_http=True,
         json_response=True,
+        max_request_body_size=64 * 1024,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=[origin.netloc],
