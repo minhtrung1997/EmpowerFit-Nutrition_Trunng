@@ -611,3 +611,19 @@ overflow: visible;
 }
 
 .print-buttons-grid { margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+.learner-draft-form {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.learner-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#draftStatus:empty {
+  display: none;
+}

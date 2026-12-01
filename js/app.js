@@ -3,15 +3,24 @@
 // ============================================================
 // STATE
 // ============================================================
-let state = {
-  client: { name: "", age: "", sex: "male", weight: "", height: "", activity: "", goal: "", notes: "" },
-  meals: { breakfast: [], snack1: [], lunch: [], snack2: [], dinner: [], snack3: [] },
-  targets: null,
-  customCalories: null,
-  calibrationMode: 'coach',  // 'raw' | 'coach'
-  coachFactors: null,       // { moderate: { calories, protein }, intense: { calories, protein } }
-  targetFormula: 'herbalife'   // 'normal' | 'herbalife'
-};
+const LEGACY_DRAFT_KEY = 'empowerfit_state';
+const LEARNER_DRAFT_PREFIX = 'empowerfit_draft:';
+const ACTIVE_DRAFT_KEY = 'empowerfit_active_draft';
+const LEARNER_CODE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+let activeLearnerCode = '';
+let state = createDraft();
+
+function createDraft() {
+  return {
+    client: { name: '', age: '', sex: 'male', weight: '', height: '', activity: '', goal: '', notes: '' },
+    meals: { breakfast: [], snack1: [], lunch: [], snack2: [], dinner: [], snack3: [] },
+    targets: null,
+    customCalories: null,
+    calibrationMode: 'coach',
+    coachFactors: null,
+    targetFormula: 'herbalife',
+  };
+}
 
 const DEFAULT_COACH_FACTORS = {
   moderate: { calories: 1.5, protein: 1 / 1.5 },
@@ -141,7 +150,7 @@ function calculateFoodMacros(foodName, grams, cookingMethod) {
 // ============================================================
 // CALIBRATION MODE CONTROLS
 // ============================================================
-function setCalibrationMode(mode) {
+function setCalibrationMode(mode, persist = true) {
   if (mode !== 'coach' && mode !== 'raw') mode = 'coach';
   state.calibrationMode = mode;
   // Show/hide cooking method dropdowns
@@ -151,7 +160,7 @@ function setCalibrationMode(mode) {
   // Show/hide coach button
   document.getElementById('coachCalibBtn').style.display = mode === 'coach' ? 'inline-block' : 'none';
   // Recalculate targets + meals
-  recalculate();
+  recalculate(persist);
   MEAL_SLOTS.forEach(slot => renderMealItems(slot.id));
 }
 
@@ -294,7 +303,7 @@ function updateClientState() {
   state.client.notes = document.getElementById('clientNotes').value;
 }
 
-function recalculate() {
+function recalculate(persist = true) {
   updateClientState();
   const { weight, height, age, sex, activity, goal } = state.client;
   if (!weight || !height || !age || !sex || !activity || !goal) {
@@ -305,7 +314,10 @@ function recalculate() {
     for (const field of ['calories', 'protein', 'carbs', 'fat']) {
       document.getElementById('bar_' + field).style.width = '0%';
     }
-    saveStateToCache();
+    document.getElementById('hblProLabel').textContent = '1.75g/kg';
+    document.getElementById('normalProLabel').textContent = '2.2g/kg';
+    updateAllMealTotals();
+    if (persist) saveStateToCache();
     return;
   }
 
@@ -336,11 +348,10 @@ function recalculate() {
 
   updateDayTotalsBar();
   updateAllMealTotals();
-  saveStateToCache();
+  if (persist) saveStateToCache();
 }
 
 function updateDayTotalsBar() {
-  if (!state.targets) return;
   const totals = getDayTotals();
   const targets = state.targets;
 
@@ -349,6 +360,8 @@ function updateDayTotalsBar() {
     const el = document.getElementById(`total${field.charAt(0).toUpperCase() + field.slice(1)}`);
     if (el) el.textContent = formatMacro(totals[field]);
   });
+
+  if (!targets) return;
 
   // Progress bars
   ['calories', 'protein', 'carbs', 'fat'].forEach(field => {
@@ -490,11 +503,13 @@ function showSuggestions(mealId) {
   // VN API search - direct call with debounce
   if (query && query.length >= 2) {
     clearTimeout(vnSearchTimeout);
+    const draft = state;
     vnSearchTimeout = setTimeout(function() {
       var q = input.value;
       fetch(window.location.origin + '/api/vn-food?page=1&name=' + encodeURIComponent(q))
         .then(function(res) { return res.json(); })
         .then(function(data) {
+          if (state !== draft || input.value !== q) return;
           var vnResults = (data.data || []).map(function(f) {
             var nutrients = {};
             (f.nutritional_components || []).forEach(function(n) { nutrients[n.key] = parseFloat(n.amount) || 0; });
@@ -582,6 +597,10 @@ function resetToCalculated() {
 // ============================================================
 function escapePrintText(value) {
   return String(value).replace(/[&<>]/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'})[character]);
+}
+
+function printDraftCode() {
+  return activeLearnerCode ? '<p>Mã học viên: ' + escapePrintText(activeLearnerCode) + '</p>' : '';
 }
 
 function generatePDF() {
@@ -732,6 +751,7 @@ function generatePDF() {
           </div>
         </div>
 
+        ${printDraftCode()}
         <div class="client-grid">
           <div class="client-card"><label>Client</label><span>${escapePrintText(name)}</span></div>
           <div class="client-card"><label>Goal</label><span>${goal}</span></div>
@@ -844,66 +864,157 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Load cached state
+  setupDraftSelector();
   loadStateFromCache();
-
-  // Init meal item displays
-  MEAL_SLOTS.forEach(slot => renderMealItems(slot.id));
 });
 
 // ============================================================
 // CACHE (localStorage)
 // ============================================================
+function draftKey(code) {
+  return code ? LEARNER_DRAFT_PREFIX + code : LEGACY_DRAFT_KEY;
+}
+
 function saveStateToCache() {
   try {
-    localStorage.setItem('empowerfit_state', JSON.stringify(state));
+    localStorage.setItem(draftKey(activeLearnerCode), JSON.stringify(state));
+  } catch {
+    showDraftStatus('Không thể lưu bản nháp vào trình duyệt.');
+    return false;
+  }
+  try {
     localStorage.setItem('empowerfit_vn_cache', JSON.stringify(VN_FOOD_CACHE));
-  } catch(e) {}
+  } catch {
+    // The current draft is already saved.
+  }
+  return true;
+}
+
+function readDraft(code) {
+  const draft = createDraft();
+  const cached = localStorage.getItem(draftKey(code));
+  if (cached === null) return draft;
+
+  const saved = JSON.parse(cached);
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+    throw new Error('Invalid saved draft');
+  }
+  Object.assign(draft.client, saved.client);
+  MEAL_SLOTS.forEach(({id}) => {
+    if (Array.isArray(saved.meals?.[id])) {
+      draft.meals[id] = saved.meals[id].map(item => ({
+        ...item, cookingMethod: normalizePrepMethod(item.cookingMethod),
+      }));
+    }
+  });
+  draft.customCalories = saved.customCalories ?? null;
+  draft.coachFactors = saved.coachFactors ?? null;
+  draft.calibrationMode = saved.calibrationMode === 'raw' ? 'raw' : 'coach';
+  draft.targetFormula = saved.targetFormula === 'normal' ? 'normal' : 'herbalife';
+  return draft;
+}
+
+function displayDraft() {
+  for (const [key, value] of Object.entries(state.client)) {
+    const input = document.getElementById('client' + key[0].toUpperCase() + key.slice(1));
+    input.value = value ?? '';
+  }
+  document.getElementById('customCalories').value = state.customCalories ?? '';
+  document.querySelector(`input[name="targetFormula"][value="${state.targetFormula}"]`).checked = true;
+  document.querySelector(`input[name="calibMode"][value="${state.calibrationMode}"]`).checked = true;
+
+  clearTimeout(vnSearchTimeout);
+  closeCoachCalibModal();
+  MEAL_SLOTS.forEach(({id}) => {
+    document.getElementById(`food_input_${id}`).value = '';
+    document.getElementById(`grams_input_${id}`).value = '';
+    document.getElementById(`cook_method_${id}`).value = 'fresh';
+    hideSuggestions(id);
+  });
+  setCalibrationMode(state.calibrationMode, false);
+  document.getElementById('activeDraftLabel').textContent = activeLearnerCode
+    ? 'Đang soạn cho mã ' + activeLearnerCode
+    : 'Đang soạn bản nháp chưa gán mã';
+  document.getElementById('learnerCode').value = activeLearnerCode;
 }
 
 function loadStateFromCache() {
   try {
-    // Restore VN food cache
-    const vnCache = localStorage.getItem('empowerfit_vn_cache');
-    if (vnCache) {
-      var parsed = JSON.parse(vnCache);
-      Object.keys(parsed).forEach(function(k) { VN_FOOD_CACHE[k] = parsed[k]; });
+    Object.assign(VN_FOOD_CACHE, JSON.parse(localStorage.getItem('empowerfit_vn_cache')));
+  } catch {
+    // A damaged food cache does not prevent loading a learner draft.
+  }
+  try {
+    const code = sessionStorage.getItem(ACTIVE_DRAFT_KEY) || '';
+    if (LEARNER_CODE_PATTERN.test(code)) activeLearnerCode = code;
+  } catch {
+    // Drafts can still be opened by code without session storage.
+  }
+  try {
+    state = readDraft(activeLearnerCode);
+  } catch {
+    showDraftStatus('Không đọc được bản nháp đã lưu.');
+  }
+  displayDraft();
+}
+
+function showDraftStatus(message) {
+  document.getElementById('draftStatus').textContent = message;
+}
+
+function setupDraftSelector() {
+  const input = document.getElementById('learnerCode');
+  document.getElementById('learnerDraftForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const code = input.value.trim();
+    if (!LEARNER_CODE_PATTERN.test(code)) {
+      showDraftStatus('Nhập mã gồm 1–64 chữ cái, số, dấu gạch ngang hoặc dấu gạch dưới.');
+      return;
     }
-    const cached = localStorage.getItem('empowerfit_state');
-    if (!cached) return;
-    const saved = JSON.parse(cached);
-    Object.assign(state, saved);
-    Object.keys(state.meals || {}).forEach(function(mealId) {
-      state.meals[mealId].forEach(function(item) {
-        item.cookingMethod = normalizePrepMethod(item.cookingMethod);
-      });
-    });
-    if (!state.coachFactors || typeof state.coachFactors.calories === 'number') {
-      state.coachFactors = DEFAULT_COACH_FACTORS;
-    }
-    if (state.calibrationMode !== 'coach' && state.calibrationMode !== 'raw') {
-      state.calibrationMode = 'coach';
-    }
-    // Restore UI from cached state
-    if (state.client.name) document.getElementById('clientName').value = state.client.name;
-    if (state.client.age) document.getElementById('clientAge').value = state.client.age;
-    if (typeof state.client.sex === 'string') document.getElementById('clientSex').value = state.client.sex;
-    if (state.client.weight) document.getElementById('clientWeight').value = state.client.weight;
-    if (state.client.height) document.getElementById('clientHeight').value = state.client.height;
-    if (state.client.activity) document.getElementById('clientActivity').value = state.client.activity;
-    if (state.client.goal) document.getElementById('clientGoal').value = state.client.goal;
-    if (state.client.notes) document.getElementById('clientNotes').value = state.client.notes;
-    if (state.targetFormula) document.querySelector(`input[name="targetFormula"][value="${state.targetFormula}"]`).checked = true;
-    const calibInput = document.querySelector(`input[name="calibMode"][value="${state.calibrationMode}"]`);
-    if (calibInput) calibInput.checked = true;
-    setCalibrationMode(state.calibrationMode || 'coach');
-    recalculate();
-  } catch(e) {}
+    switchDraft(code);
+  });
+  document.getElementById('openUnassignedDraft').addEventListener('click', () => switchDraft(''));
+}
+
+function switchDraft(code) {
+  if (code === activeLearnerCode) {
+    showDraftStatus('');
+    return;
+  }
+
+  let nextDraft;
+  try {
+    nextDraft = readDraft(code);
+  } catch {
+    showDraftStatus('Không đọc được bản nháp của mã này. Bản nháp hiện tại vẫn đang mở.');
+    return;
+  }
+  updateClientState();
+  if (!saveStateToCache()) return;
+
+  activeLearnerCode = code;
+  state = nextDraft;
+  try {
+    sessionStorage.setItem(ACTIVE_DRAFT_KEY, code);
+  } catch {
+    // The selected draft is still stored by code in local storage.
+  }
+  displayDraft();
+  showDraftStatus('');
 }
 
 function clearAppCache() {
-  localStorage.removeItem('empowerfit_state');
-  location.reload();
+  const name = activeLearnerCode ? 'của mã ' + activeLearnerCode : 'chưa gán mã';
+  if (!window.confirm('Xóa bản nháp ' + name + '?')) return;
+  try {
+    localStorage.removeItem(draftKey(activeLearnerCode));
+  } catch {
+    showDraftStatus('Không thể xóa bản nháp trong trình duyệt.');
+    return;
+  }
+  state = createDraft();
+  displayDraft();
+  showDraftStatus('Đã xóa bản nháp đang mở.');
 }
 
 // Theme toggle
@@ -951,7 +1062,7 @@ function printDiary() {
   const factors = 'Nấu vừa Cal×' + cf.moderate.calories + ' Pro×' + cf.moderate.protein + ' | Nấu kỹ Cal×' + cf.intense.calories + ' Pro×' + cf.intense.protein;
 
   const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Diary - ' + escapePrintText(name) + '</title><style>body{font-family:Arial,sans-serif;font-size:13px;padding:30px;max-width:800px;margin:auto}h1{color:#2e7d32;font-size:20px}h2{font-size:14px;margin:16px 0 6px;color:#1a2e1a}table{margin-bottom:8px}td,th{padding:4px 6px;border-bottom:1px solid #ccc}@media print{body{-webkit-print-color-adjust:exact}}</style></head><body>' +
-    '<h1>🇻🇳 Nutrition Diary — ' + escapePrintText(name) + '</h1>' +
+    '<h1>🇻🇳 Nutrition Diary — ' + escapePrintText(name) + '</h1>' + printDraftCode() +
     '<p><strong>Date:</strong> ' + date + ' | <strong>Weight:</strong> ' + weight + 'kg | <strong>Height:</strong> ' + height + 'cm | <strong>Age:</strong> ' + age + ' | <strong>Sex:</strong> ' + sex + '</p>' +
     '<p><strong>Activity:</strong> ' + activity + ' | <strong>Goal:</strong> ' + goal + '</p>' +
     '<p><strong>Target Formula:</strong> ' + mode + ' | <strong>Food Mode:</strong> ' + calibMode + ' | <strong>Coach Factors:</strong> ' + factors + '</p>' +
@@ -979,7 +1090,7 @@ function printCalcLog() {
   const mode = state.targetFormula;
   const calibMode = state.calibrationMode;
 
-  let log = '<h1>📐 Calculation Log — ' + escapePrintText(name || 'Client') + '</h1>';
+  let log = '<h1>📐 Calculation Log — ' + escapePrintText(name || 'Client') + '</h1>' + printDraftCode();
   log += '<h2>Step 1: BMR (Mifflin-St Jeor)</h2>';
   if (sex === 'male') {
     log += '<p>BMR = 10 × ' + weight + ' + 6.25 × ' + height + ' - 5 × ' + age + ' + 5 = <strong>' + Math.round(bmr) + ' kcal</strong></p>';

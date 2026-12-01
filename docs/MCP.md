@@ -53,8 +53,14 @@ OpenAI Responses API, dùng tool `type: "mcp"`, `server_label: "empowerfit"`,
 > Tạo hồ sơ thử cho Nguyễn An, ghi bữa trưa 01/12/2026 gồm cơm 150 g và cá lóc
 > 120 g. Để trống calo và đạm rồi gửi link PDF.
 
-Planner trên web dùng bản nháp lưu trong trình duyệt. Hồ sơ tạo qua MCP được
-xem và cập nhật từ agent bằng `get_profile` và `save_profile`.
+Planner lưu một bản nháp riêng cho mỗi **Mã học viên** trong trình duyệt. Nhập
+mã rồi chọn **Mở bản nháp theo mã** để tạo hoặc mở thực đơn của học viên đó.
+Mã phân biệt chữ hoa và chữ thường. Dữ liệu planner đã lưu trước đây vẫn mở
+được bằng **Mở bản nháp chưa gán mã**.
+
+Hồ sơ tạo qua MCP được xem và cập nhật từ agent bằng `get_profile` và
+`save_profile`. Nhập UUID hồ sơ MCP làm mã học viên nếu muốn dùng cùng một
+mã trong cả hai nơi. Bản nháp planner và nhật ký MCP lưu độc lập.
 
 URL `authenticated_pdf_url` trả tệp với `Authorization: Bearer …`. URL
 `download_url` mở trang tải cho người dùng và cấp quyền tải báo cáo đó cho người
