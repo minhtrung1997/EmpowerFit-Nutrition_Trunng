@@ -77,6 +77,28 @@ có link trong 10 phút. Gửi link qua kênh riêng.
    Kiểm tra nhật ký startup, kết nối agent rồi thử ghi và tải PDF bằng hồ sơ giả.
 
 Khi chưa đặt khóa, `python server.py` chạy ở chế độ web hiện tại. Khi đã bật MCP,
-khóa cấp quyền vào toàn bộ hồ sơ thuộc workspace của coach. ChatGPT web qua mục
-Plugins cần bổ sung OAuth cho workspace có đăng nhập. Bản pilot hỗ trợ các
-client gửi Bearer token, như Codex và ứng dụng dùng Responses API.
+khóa cấp quyền vào toàn bộ hồ sơ thuộc workspace của coach. Codex và Responses API vẫn có thể dùng khóa này.
+
+## Kết nối ChatGPT bằng OAuth
+
+EmpowerFit là resource server cho một workspace của một coach. Dùng nhà cung cấp
+OAuth hỗ trợ Authorization Code + PKCE S256, discovery và access token JWT ký
+RS256. Đăng ký một confidential client cho ChatGPT tại nhà cung cấp. Chép chính
+xác redirect URI mà ChatGPT hiển thị vào danh sách callback của client.
+
+1. Tại nhà cung cấp, đăng ký API với resource/audience bằng chính xác
+   `https://house-of-health-pro-cd6810a2c6c4.herokuapp.com/mcp`. Cấu hình để
+   yêu cầu có tham số `resource` cho API này nhận access token có audience đó.
+   Tạo scope `empowerfit.coach` và cấp cho tài khoản coach.
+2. Trên Heroku, giữ các biến MCP hiện có. Thêm `EMPOWERFIT_OAUTH_ISSUER`
+   (khớp chính xác claim `iss`, kể cả dấu / cuối nếu có),
+   `EMPOWERFIT_OAUTH_JWKS_URL` (giá trị `jwks_uri` từ discovery của issuer)
+   và `EMPOWERFIT_OAUTH_COACH_SUB` (claim `sub` của coach **trong access token**).
+3. Sau khi deploy, mở `/.well-known/oauth-protected-resource/mcp` trên host
+   EmpowerFit để kiểm tra resource, issuer và scope.
+4. Trong ChatGPT web, mở **Plugins → + → Add custom MCP server**. Nhập URL
+   resource ở bước 1, chọn OAuth, nhập client ID và client secret đã đăng ký,
+   rồi cài plugin và đăng nhập bằng tài khoản coach.
+5. Chọn plugin trong chat và thử “Liệt kê hồ sơ”. Tài khoản coach được quyền
+   đọc và ghi toàn bộ hồ sơ trong workspace. Chỉ gửi thông tin học viên thật
+   sau khi đã thử luồng với hồ sơ giả.

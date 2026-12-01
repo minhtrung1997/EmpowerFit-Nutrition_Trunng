@@ -19,6 +19,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from .oauth import CoachOAuth, SCOPE
 from .report import render_pdf
 from .store import Store
 from .tools import register_tools
@@ -50,13 +51,29 @@ def create_app(fetch_vn_food, port: int):
     store = Store(database_url, sqlite_path)
     auth_header = f"Bearer {token}".encode("ascii")
 
-    def authorized(scope):
-        return any(key == b"authorization" and hmac.compare_digest(value, auth_header)
-                   for key, value in scope["headers"])
+    oauth = CoachOAuth.from_env(f"{public_url}/mcp")
+    metadata_path = "/.well-known/oauth-protected-resource/mcp"
+    challenge = "Bearer"
+    if oauth:
+        challenge += f' resource_metadata="{public_url}{metadata_path}", scope="{SCOPE}"'
+
+    async def authorized(scope):
+        headers = [value for key, value in scope["headers"] if key == b"authorization"]
+        if len(headers) != 1:
+            return False
+        if hmac.compare_digest(headers[0], auth_header):
+            return True
+        scheme, _, value = headers[0].partition(b" ")
+        if not oauth or scheme.lower() != b"bearer" or not value.isascii() or len(value) > 16384:
+            return False
+        return await run_in_threadpool(oauth.accepts, value.decode("ascii"))
+
+    async def metadata(_):
+        return JSONResponse(oauth.metadata())
 
     def unauthorized():
         return JSONResponse({"error": "Valid Bearer token required."}, status_code=401,
-                            headers={**PRIVATE, "WWW-Authenticate": "Bearer"})
+                            headers={**PRIVATE, "WWW-Authenticate": challenge})
 
     def sign(payload):
         return hmac.new(token.encode("ascii"), b"diary-pdf:" + payload.encode("ascii"), hashlib.sha256).hexdigest()
@@ -85,14 +102,14 @@ def create_app(fetch_vn_food, port: int):
             allowed_origins=[public_url],
         ),
     )
-    register_tools(mcp, store, report_url)
+    register_tools(mcp, store, report_url, oauth_scope=SCOPE if oauth else None)
     mcp_app = mcp.streamable_http_app()
 
     async def protected_mcp(scope, receive, send):
         if scope["path"] != "/mcp":
             await mcp_app(scope, receive, send)
             return
-        if not authorized(scope):
+        if not await authorized(scope):
             await unauthorized()(scope, receive, send)
             return
 
@@ -136,7 +153,7 @@ def create_app(fetch_vn_food, port: int):
         })
 
     async def authenticated_pdf(request: Request):
-        if not authorized(request.scope):
+        if not await authorized(request.scope):
             return unauthorized()
         try:
             day = date.fromisoformat(request.path_params["day"])
@@ -167,6 +184,7 @@ def create_app(fetch_vn_food, port: int):
             return JSONResponse({"error": "Invalid or expired report link."}, status_code=403, headers=PRIVATE)
 
     return Starlette(lifespan=lifespan, routes=[
+        *([Route(metadata_path, metadata), Route("/.well-known/oauth-protected-resource", metadata)] if oauth else []),
         Route("/", home),
         Route("/index.html", home),
         Route("/api/vn-food", vn_food),
