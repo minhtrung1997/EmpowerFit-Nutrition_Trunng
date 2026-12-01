@@ -40,7 +40,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8000))
-    if os.environ.get("EMPOWERFIT_MCP_TOKEN"):
+    if os.environ.get("EMPOWERFIT_MCP_TOKEN") or any(k.startswith("EMPOWERFIT_OAUTH_") for k in os.environ):
         import uvicorn
 
         from empowerfit_mcp.web import create_app
