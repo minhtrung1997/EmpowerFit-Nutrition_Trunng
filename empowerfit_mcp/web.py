@@ -131,6 +131,9 @@ def create_app(fetch_vn_food, port: int):
     async def home(_):
         return FileResponse(ROOT / "index.html")
 
+    async def student_profile(_):
+        return FileResponse(ROOT / "profile.html", headers=PRIVATE)
+
     async def vn_food(request: Request):
         name = request.query_params.get("name", "")
         page = request.query_params.get("page", "1")
@@ -187,6 +190,7 @@ def create_app(fetch_vn_food, port: int):
         *([Route(metadata_path, metadata), Route("/.well-known/oauth-protected-resource", metadata)] if oauth else []),
         Route("/", home),
         Route("/index.html", home),
+        Route("/profile.html", student_profile),
         Route("/api/vn-food", vn_food),
         Route("/api/mcp/reports/{profile_id:uuid}/{day}.pdf", authenticated_pdf),
         Route("/reports/download", download_page),

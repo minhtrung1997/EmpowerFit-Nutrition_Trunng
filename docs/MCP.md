@@ -102,3 +102,16 @@ xác redirect URI mà ChatGPT hiển thị vào danh sách callback của client
 5. Chọn plugin trong chat và thử “Liệt kê hồ sơ”. Tài khoản coach được quyền
    đọc và ghi toàn bộ hồ sơ trong workspace. Chỉ gửi thông tin học viên thật
    sau khi đã thử luồng với hồ sơ giả.
+
+## Mốc 1 · Hồ sơ riêng của học viên
+
+Áp dụng `supabase/migrations/202612080001_student_profiles.sql` trong project
+`begsqdvnwyvbzkbrkelf` trước khi thử trang `/profile.html`. Bật đăng nhập
+email/mật khẩu trong Supabase Auth và chuẩn bị hai tài khoản thử đã xác nhận
+email. Mỗi tài khoản có thể tạo và sửa một hồ sơ. Trang này chỉ giữ phiên
+trong bộ nhớ của tab; tải lại trang sẽ yêu cầu đăng nhập lại.
+
+Từ planner, chọn **Đăng nhập hồ sơ học viên**. Đăng nhập A, lưu hồ sơ rồi
+đăng xuất. Đăng nhập B trên cùng trình duyệt và kiểm tra hồ sơ của B.
+Đăng nhập lại A để kiểm tra dữ liệu đã lưu. Bản nháp local và kho dữ liệu
+MCP coach ở bản pilot độc lập với bảng học viên này.
