@@ -3,3 +3,4 @@ mcp==1.30.0
 psycopg[binary]>=3.2,<4
 reportlab>=4.4.9,<5
 uvicorn>=0.38,<1
+PyJWT[crypto]>=2.10.1,<3

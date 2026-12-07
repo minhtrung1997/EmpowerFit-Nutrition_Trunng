@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hồ sơ học viên · EmpowerFit</title>
+  <link rel="stylesheet" href="/css/style.css?v=16">
+  <script src="/js/student-profile.js" defer></script>
+</head>
+<body>
+  <main class="app-wrapper">
+    <a href="/">← Planner trên thiết bị</a>
+    <h1>Hồ sơ học viên</h1>
+    <form class="card" id="login" method="post">
+      <fieldset>
+        <legend>Đăng nhập tài khoản EmpowerFit</legend>
+        <label>Email <input id="email" type="email" autocomplete="username" required></label>
+        <label>Mật khẩu <input id="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn btn-primary">Đăng nhập</button>
+      </fieldset>
+    </form>
+    <section id="account" hidden>
+      <p id="identity"></p>
+      <form class="card" id="profile" method="post" autocomplete="off">
+        <fieldset disabled>
+          <legend>Thông tin của tôi</legend>
+          <div class="form-grid">
+            <label>Họ tên <input name="name" maxlength="120" required></label>
+            <label>Chiều cao (cm) <input name="height" type="number" step="any" min="0.01" max="300"></label>
+            <label>Cân nặng (kg) <input name="weight" type="number" step="any" min="0.01" max="600"></label>
+            <label>Mức vận động <input name="activity" maxlength="120"></label>
+            <label>Mục tiêu <input name="goal" maxlength="120"></label>
+          </div>
+          <button class="btn btn-primary">Lưu hồ sơ</button>
+        </fieldset>
+      </form>
+      <button type="button" id="retry" hidden>Tải lại hồ sơ</button>
+      <button type="button" id="logout">Đăng xuất</button>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>
