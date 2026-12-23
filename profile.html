@@ -2,42 +2,95 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hồ sơ học viên · EmpowerFit</title>
-  <link rel="stylesheet" href="/css/style.css?v=16">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>EmpowerFit · Góc học viên</title>
+  <link rel="stylesheet" href="/css/student.css">
   <script src="/js/student-profile.js" defer></script>
 </head>
 <body>
-  <main class="app-wrapper">
-    <a href="/">← Planner trên thiết bị</a>
-    <h1>Hồ sơ học viên</h1>
-    <form class="card" id="login" method="post">
-      <fieldset>
-        <legend>Đăng nhập tài khoản EmpowerFit</legend>
-        <label>Email <input id="email" type="email" autocomplete="username" required></label>
-        <label>Mật khẩu <input id="password" type="password" autocomplete="current-password" required></label>
-        <button class="btn btn-primary">Đăng nhập</button>
-      </fieldset>
-    </form>
-    <section id="account" hidden>
-      <p id="identity"></p>
-      <form class="card" id="profile" method="post" autocomplete="off">
-        <fieldset disabled>
-          <legend>Thông tin của tôi</legend>
-          <div class="form-grid">
-            <label>Họ tên <input name="name" maxlength="120" required></label>
-            <label>Chiều cao (cm) <input name="height" type="number" step="any" min="0.01" max="300"></label>
-            <label>Cân nặng (kg) <input name="weight" type="number" step="any" min="0.01" max="600"></label>
-            <label>Mức vận động <input name="activity" maxlength="120"></label>
-            <label>Mục tiêu <input name="goal" maxlength="120"></label>
-          </div>
-          <button class="btn btn-primary">Lưu hồ sơ</button>
-        </fieldset>
+  <header><a href="/" class="brand"><span>EF</span> EmpowerFit</a><a href="/">Planner trên thiết bị ↗</a></header>
+  <main>
+    <section id="signin">
+      <div class="intro">
+        <p class="eyebrow">Góc học viên</p>
+        <h1>Mỗi ngày,<br>từng bữa ăn.</h1>
+        <p>Lên thực đơn trước, ghi lại những gì bạn đã ăn và xem lại nhật ký theo ngày.</p>
+      </div>
+      <form id="login" class="card" method="post">
+        <h2>Đăng nhập</h2>
+        <p id="mode">Dữ liệu bạn lưu sẽ cập nhật tài khoản Supabase thật. Bản nháp trên thiết bị vẫn giữ nguyên.</p>
+        <label>Email<input id="email" type="email" autocomplete="username" required></label>
+        <label>Mật khẩu<input id="password" type="password" autocomplete="current-password" required></label>
+        <button>Vào tài khoản</button>
       </form>
-      <button type="button" id="retry" hidden>Tải lại hồ sơ</button>
-      <button type="button" id="logout">Đăng xuất</button>
+    </section>
+    <section id="account" hidden>
+      <div class="row"><strong id="identity"></strong><button class="light" id="logout">Đăng xuất</button></div>
+      <nav aria-label="Tài khoản">
+        <button data-page="profile" aria-pressed="true">Hồ sơ</button>
+        <button data-page="plans">Thực đơn</button>
+        <button data-page="diary">Nhật ký</button>
+      </nav>
+      <form class="card page" id="profile" autocomplete="off">
+        <h2>Hồ sơ của tôi</h2>
+        <div class="grid">
+          <label>Họ tên<input name="name" maxlength="120" required></label>
+          <label>Tuổi<input name="age" type="number" min="1" max="120"></label>
+          <label>Giới tính<select name="sex"><option value="">Chưa chọn</option><option value="male">Nam</option><option value="female">Nữ</option></select></label>
+          <label>Chiều cao (cm)<input name="height" type="number" step="any" min="0.01" max="300"></label>
+          <label>Cân nặng (kg)<input name="weight" type="number" step="any" min="0.01" max="600"></label>
+          <label>Mức vận động<input name="activity" maxlength="120"></label>
+          <label>Mục tiêu<input name="goal" maxlength="120"></label>
+          <label>Ghi chú<textarea name="notes" maxlength="2000" rows="2"></textarea></label>
+        </div>
+        <button>Lưu hồ sơ</button>
+      </form>
+      <section class="page" id="plans" hidden>
+        <form id="plan" class="card">
+          <h2>Thực đơn mới</h2>
+          <p>Món dự kiến được lưu riêng với nhật ký đã ăn.</p>
+          <div class="grid">
+            <label>Tên thực đơn<input name="title" placeholder="Ví dụ: Ngày tập chân" maxlength="120" required></label>
+            <label>Ngày dự kiến (tùy chọn)<input type="date" name="day"></label>
+          </div>
+          <div id="items"></div>
+          <div class="row"><button type="button" class="light" id="add">+ Thêm món</button><button>Lưu thực đơn</button></div>
+        </form>
+        <div class="card"><h2>Thực đơn đã lưu</h2><div id="planList"></div></div>
+      </section>
+      <section class="page" id="diary" hidden>
+        <div class="card">
+          <div class="row"><h2>Nhật ký ăn uống</h2><label>Ngày ghi nhận<input type="date" id="day" required></label></div>
+          <div id="entryList"></div>
+        </div>
+        <form id="entry" class="card">
+          <h2>Ghi món đã ăn</h2>
+          <div class="grid">
+            <label>Bữa<select name="meal"></select></label>
+            <label>Tên món<input name="food" maxlength="120" required></label>
+            <label>Khẩu phần<input name="amount" placeholder="Ví dụ: 1 chén" maxlength="80"></label>
+            <label>Năng lượng (kcal)<input name="calories" type="number" min="0" max="20000" step="any"></label>
+            <label>Đạm (g)<input name="protein_g" type="number" min="0" max="1000" step="any"></label>
+            <label>Ghi chú<input name="notes" maxlength="600"></label>
+          </div>
+          <button>Lưu vào nhật ký</button>
+        </form>
+      </section>
+      <button type="button" class="light" id="retry">Tải lại dữ liệu</button>
     </section>
     <p id="status" role="status"></p>
+    <details><summary>Kiểm tra API v1</summary><ol id="calls"></ol></details>
   </main>
+  <template id="item">
+    <fieldset class="grid">
+      <label>Bữa<select name="meal"></select></label>
+      <label>Tên món<input name="food" maxlength="300" required></label>
+      <label>Số lượng<input name="quantity" type="number" step="any" min="0.001" required></label>
+      <label>Đơn vị<select name="unit"><option value="g">Gram</option><option value="serving">Khẩu phần</option></select></label>
+      <label>Chế biến<select name="cooking_method"><option value="fresh">Tươi</option><option value="moderate">Nấu vừa</option><option value="intense">Nấu kỹ</option></select></label>
+      <button type="button" class="light">Bỏ món</button>
+    </fieldset>
+  </template>
 </body>
 </html>

@@ -47,3 +47,9 @@ House of Health Well Pro — 85 Tan Cang St
 
 Agents can save participant profiles, record a dated food diary, and export a
 Vietnamese PDF. See [MCP setup and connection examples](docs/MCP.md).
+
+## Student API v1
+
+[Run the local preview and test the student API](docs/API_V1.md).
+Use `python3 demo.py` for two simulated accounts or `python3 live.py` to
+connect to Supabase. See the [implementation roadmap](docs/EMPOWERFIT_ROADMAP.md).

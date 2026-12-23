@@ -22,6 +22,7 @@ from starlette.staticfiles import StaticFiles
 from .oauth import CoachOAuth, SCOPE
 from .report import render_pdf
 from .store import Store
+from . import student_api
 from .tools import register_tools
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -132,7 +133,22 @@ def create_app(fetch_vn_food, port: int):
         return FileResponse(ROOT / "index.html")
 
     async def student_profile(_):
-        return FileResponse(ROOT / "profile.html", headers=PRIVATE)
+        return FileResponse(ROOT / "profile.html", headers={**PRIVATE, "X-Frame-Options": "DENY"})
+
+    async def student_endpoint(request: Request):
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > student_api.MAX_BODY:
+                return JSONResponse({"error": "body_too_large"}, status_code=413, headers=PRIVATE)
+            body.extend(chunk)
+        status, data = await run_in_threadpool(
+            student_api.dispatch, request.method, request.path_params["resource"],
+            request.url.query, request.headers, body,
+        )
+        headers = {**student_api.PRIVATE}
+        if status == 401:
+            headers["WWW-Authenticate"] = "Bearer"
+        return JSONResponse(data, status_code=status, headers=headers)
 
     async def vn_food(request: Request):
         name = request.query_params.get("name", "")
@@ -191,6 +207,7 @@ def create_app(fetch_vn_food, port: int):
         Route("/", home),
         Route("/index.html", home),
         Route("/profile.html", student_profile),
+        Route("/api/v1/{resource}", student_endpoint, methods=["GET", "POST", "PUT"]),
         Route("/api/vn-food", vn_food),
         Route("/api/mcp/reports/{profile_id:uuid}/{day}.pdf", authenticated_pdf),
         Route("/reports/download", download_page),

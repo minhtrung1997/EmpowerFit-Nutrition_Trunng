@@ -4,9 +4,14 @@
 import http.server
 import json
 import os
+from pathlib import Path
 import urllib.parse
 import urllib.request
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, urlsplit
+
+from empowerfit_mcp import student_api
+
+ROOT = Path(__file__).resolve().parent
 
 
 def fetch_vn_food(name, page):
@@ -18,7 +23,68 @@ def fetch_vn_food(name, page):
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    backend = None
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        if self.server.server_address[0] == "127.0.0.1":
+            host = self.headers.get("Host", "").lower()
+            if host not in {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}:
+                self.send_error(403)
+                return False
+        return True
+
+    def end_headers(self):
+        if getattr(self, "path", "").startswith(("/profile.html", "/js/student-", "/css/student.")):
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+        super().end_headers()
+
+    def api(self):
+        parts = urlsplit(self.path)
+        if not parts.path.startswith("/api/v1/"):
+            return self.send_error(404)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if size < 0 or self.headers.get("Transfer-Encoding"):
+                raise ValueError
+        except ValueError:
+            return self.send_error(400)
+        if size > student_api.MAX_BODY:
+            status, data = 413, {"error": "body_too_large"}
+        else:
+            status, data = student_api.dispatch(
+                self.command, parts.path[len("/api/v1/"):], parts.query, self.headers, self.rfile.read(size),
+                backend=self.backend,
+            )
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        for key, value in student_api.PRIVATE.items():
+            self.send_header(key, value)
+        if status == 401:
+            self.send_header("WWW-Authenticate", "Bearer")
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_POST = do_PUT = api
+
+    def send_head(self):
+        if urlsplit(self.path).path == "/":
+            self.path = "/index.html"
+        file = Path(self.translate_path(self.path)).resolve()
+        allowed = file in (ROOT / "index.html", ROOT / "profile.html") or any(
+            file.is_relative_to(ROOT / folder) for folder in ("js", "css", "docs/images")
+        )
+        if not allowed or not file.is_file():
+            return self.send_error(404)
+        return super().send_head()
+
     def do_GET(self):
+        if self.path.startswith("/api/v1/"):
+            return self.api()
         if self.path.startswith('/api/vn-food?'):
             query = parse_qs(urlparse(self.path).query)
             name = query.get('name', [''])[0]
@@ -38,6 +104,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
 
+def local_server(port, handler=Handler, host="127.0.0.1"):
+    from functools import partial
+    from http.server import ThreadingHTTPServer
+    return ThreadingHTTPServer((host, port), partial(handler, directory=str(ROOT)))
+
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8000))
     if os.environ.get("EMPOWERFIT_MCP_TOKEN") or any(k.startswith("EMPOWERFIT_OAUTH_") for k in os.environ):
@@ -48,4 +120,4 @@ if __name__ == '__main__':
         host = "0.0.0.0" if os.environ.get("DYNO") else "127.0.0.1"
         uvicorn.run(create_app(fetch_vn_food, port), host=host, port=port, access_log=False)
     else:
-        http.server.HTTPServer(('', port), Handler).serve_forever()
+        local_server(port, host="0.0.0.0" if os.environ.get("DYNO") else "127.0.0.1").serve_forever()

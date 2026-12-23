@@ -1,118 +1,238 @@
-// The browser uses the project's publishable key and the signed-in student's access token.
-const projectUrl = "https://begsqdvnwyvbzkbrkelf.supabase.co";
-const publishableKey = "sb_publishable_D_m2P1jl2ZBtK6oa7tjkBw_pv-MWDqs";
-const login = document.querySelector("#login");
-const profile = document.querySelector("#profile");
-const account = document.querySelector("#account");
-const statusLine = document.querySelector("#status");
-const retry = document.querySelector("#retry");
-const logout = document.querySelector("#logout");
-let session;
-let exists;
+// Supabase handles sign-in. All student data goes through the same-origin API.
+"use strict";
+const $ = selector => document.querySelector(selector);
+const meals = {breakfast:"Sáng", snack1:"Giữa sáng", lunch:"Trưa", snack2:"Chiều", dinner:"Tối", snack3:"Bữa khuya"};
+const messages = {
+  profile_required: "Hãy lưu hồ sơ trước khi thêm món.",
+  id_conflict: "Mã đã có dữ liệu khác. Hãy tải lại để kiểm tra.",
+  invalid_session: "Phiên đã hết hạn. Hãy đăng nhập lại.",
+  invalid_query: "Hãy chọn ngày hợp lệ.",
+  invalid_items: "Mỗi thực đơn cần từ 1 đến 100 món."
+};
+let config, token, active = "profile", busy = false, loaded = false;
+const pending = new Map();
 
-async function request(path, { method = "GET", body, token, prefer } = {}) {
-  const headers = { apikey: publishableKey };
-  if (body) headers["Content-Type"] = "application/json";
-  if (token) headers.Authorization = "Bearer " + token;
-  if (prefer) headers.Prefer = prefer;
-  const res = await fetch(projectUrl + path, {
-    method, headers, body: body && JSON.stringify(body), cache: "no-store",
-    redirect: "error", credentials: "omit"
-  });
-  if (!res.ok) throw Object.assign(new Error(), { status: res.status });
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
+function status(text, error = false) {
+  $("#status").classList.toggle("error", error);
+  $("#status").textContent = text;
 }
 
 function clearSession() {
-  session = null;
-  profile.reset();
-  login.reset();
-  profile.elements[0].disabled = true;
-  document.querySelector("#identity").textContent = "";
-  account.hidden = true;
-  login.hidden = false;
-  retry.hidden = true;
+  token = null;
+  loaded = false;
+  pending.clear();
+  for (const form of document.forms) form.reset();
+  for (const id of ["identity", "calls", "items", "planList", "entryList"]) $("#"+id).replaceChildren();
+  $("#day").value = "";
+  $("#account").hidden = true;
+  $("#signin").hidden = false;
 }
 
-function ownRow() {
-  return "/rest/v1/student_profiles?user_id=eq." + encodeURIComponent(session.user.id);
-}
-
-async function loadProfile() {
-  retry.hidden = true;
-  profile.elements[0].disabled = true;
-  logout.disabled = true;
+async function run(action) {
+  if (busy) return;
+  busy = true;
+  const main = $("main");
+  main.inert = true;
+  status("Đang xử lý…");
   try {
-    const rows = await request(ownRow() + "&select=name,height,weight,activity,goal", { token: session.access_token });
-    exists = rows.length > 0;
-    for (const input of profile.querySelectorAll("input")) input.value = rows[0]?.[input.name] ?? "";
-    profile.elements[0].disabled = false;
-    statusLine.textContent = exists ? "Đã tải hồ sơ." : "Điền thông tin để tạo hồ sơ.";
+    await action();
   } catch (error) {
-    if (error.status === 401) clearSession();
-    else retry.hidden = false;
-    statusLine.textContent = error.status === 401 ? "Phiên đã hết hạn. Hãy đăng nhập lại." : "Chưa tải được hồ sơ.";
+    if (error.status === 401 && token) clearSession();
+    status(messages[error.code] || (error.status === 422 ? "Kiểm tra dữ liệu nhập. " + error.code :
+      "Chưa xác nhận được kết quả. Kiểm tra kết nối và tải lại dữ liệu trước khi thử lại."), true);
   } finally {
-    logout.disabled = false;
+    busy = false;
+    main.inert = false;
+    $("#profile button").disabled = !loaded;
   }
 }
 
-login.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  login.elements[0].disabled = true;
-  try {
-    session = await request("/auth/v1/token?grant_type=password", {
-      method: "POST", body: { email: login.querySelector("#email").value.trim(), password: login.querySelector("#password").value }
-    });
-    login.reset();
-    login.hidden = true;
-    account.hidden = false;
-    document.querySelector("#identity").textContent = session.user.email;
-    await loadProfile();
-  } catch {
-    statusLine.textContent = "Chưa đăng nhập được. Kiểm tra email, mật khẩu và kết nối.";
-  } finally {
-    login.elements[0].disabled = false;
+async function request(path, method = "GET", body) {
+  const auth = path.startsWith("/auth/");
+  const headers = auth ? {apikey:config.key} : {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (body) headers["Content-Type"] = "application/json";
+  const res = await fetch(auth ? config.url + path : "/api/v1/" + path, {
+    method, headers, body: body && JSON.stringify(body), cache:"no-store",
+    credentials:"omit", redirect:"error", signal: AbortSignal.timeout(35000)
+  });
+  if (!auth) {
+    const line = document.createElement("li");
+    line.textContent = method + " /api/v1/" + path + " → " + res.status;
+    $("#calls").prepend(line);
+    if ($("#calls").children.length > 30) $("#calls").lastChild.remove();
   }
-});
+  const data = res.status === 204 ? null : await res.json();
+  if (!res.ok) throw Object.assign(new Error(), {status:res.status, code:data?.error});
+  return data;
+}
 
-profile.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  retry.hidden = true;
-  const body = Object.fromEntries(new FormData(profile));
-  for (const k of ["height", "weight"]) body[k] = body[k] ? Number(body[k]) : null;
-  profile.elements[0].disabled = true;
-  logout.disabled = true;
-  try {
-    const rows = await request(exists ? ownRow() : "/rest/v1/student_profiles", {
-      method: exists ? "PATCH" : "POST", body, token: session.access_token, prefer: "return=representation"
-    });
-    if (rows.length !== 1) throw new Error();
-    exists = true;
-    statusLine.textContent = "Đã lưu hồ sơ.";
-  } catch (error) {
-    if (error.status === 401) clearSession();
-    if (error.status === 409) retry.hidden = false;
-    statusLine.textContent = error.status === 401 ? "Phiên đã hết hạn. Hãy đăng nhập lại." : "Chưa xác nhận lưu thành công. Hãy thử lại hoặc tải lại hồ sơ.";
-  } finally {
-    profile.elements[0].disabled = !session;
-    logout.disabled = false;
+function addItem() {
+  const item = $("#item").content.firstElementChild.cloneNode(true);
+  fillMeals(item.querySelector("select"));
+  item.querySelector("button").onclick = () => {
+    if ($("#items").childElementCount > 1) item.remove();
+    else status("Cần giữ ít nhất một món trong thực đơn.", true);
+  };
+  $("#items").append(item);
+}
+
+function fillMeals(select) {
+  for (const [key, title] of Object.entries(meals)) select.add(new Option(title, key));
+}
+
+function values(parent) {
+  const result = {};
+  for (const field of parent.querySelectorAll("[name]")) {
+    result[field.name] = field.value.trim() === "" ? null :
+      (field.type === "number" ? field.valueAsNumber : field.value.trim());
   }
-});
+  return result;
+}
 
-retry.addEventListener("click", loadProfile);
-logout.addEventListener("click", async () => {
-  const token = session.access_token;
+function displayList(container, rows, emptyText) {
+  container.replaceChildren();
+  if (!rows.length) container.textContent = emptyText;
+  for (const [heading, ...lines] of rows) {
+    const row = document.createElement("article");
+    const title = document.createElement("strong");
+    title.textContent = heading;
+    row.append(title);
+    for (const line of lines) {
+      const p = document.createElement("p");
+      p.textContent = line;
+      row.append(p);
+    }
+    container.append(row);
+  }
+}
+
+async function listAll(path, key) {
+  const rows = [];
+  while (true) {
+    const suffix = rows.length ? (path.includes("?") ? "&" : "?") + "offset=" + rows.length : "";
+    const page = (await request(path + suffix))[key];
+    rows.push(...page);
+    if (page.length < 100) return rows;
+  }
+}
+
+async function show(page) {
+  active = page;
+  for (const el of document.querySelectorAll(".page")) el.hidden = el.id !== page;
+  for (const button of document.querySelectorAll("nav button")) {
+    button.setAttribute("aria-pressed", String(page === button.dataset.page));
+  }
+  if (page === "profile") {
+    loaded = false;
+    $("#profile").hidden = true;
+    const {profile} = await request("profile");
+    for (const f of $("#profile").querySelectorAll("[name]")) f.value = profile?.[f.name] ?? "";
+    loaded = true;
+    $("#profile").hidden = false;
+    status(profile ? "Đã tải hồ sơ." : "Tạo hồ sơ trước khi lưu thực đơn và nhật ký.");
+  } else if (page === "plans") {
+    const plans = await listAll("meal-plans", "plans");
+    displayList($("#planList"), plans.reverse().map(p => [
+      p.title + (p.day ? " · " + p.day : ""),
+      ...p.items.map(i => meals[i.meal] + " · " + i.food + " · " + i.quantity + (i.unit === "g" ? " g" : " khẩu phần"))
+    ]), "Chưa có thực đơn.");
+    status("Đã tải " + plans.length + " thực đơn.");
+  } else {
+    $("#entryList").replaceChildren();
+    if (!$("#day").value) return status("Chọn ngày ghi nhận.", true);
+    const entries = await listAll("diary?day=" + $("#day").value, "entries");
+    displayList($("#entryList"), entries.map(e => [
+      meals[e.meal] + " · " + e.food + (e.amount ? " · " + e.amount : ""),
+      (e.calories ?? "—") + " kcal · " + (e.protein_g ?? "—") + " g đạm", ...(e.notes ? [e.notes] : [])
+    ]), "Chưa ghi món nào trong ngày này.");
+    status("Đã tải " + entries.length + " món.");
+  }
+}
+
+$("#login").onsubmit = event => {
+  event.preventDefault();
+  run(async () => {
+    config = await (await fetch("/js/student-config.json", {cache:"no-store"})).json();
+    try {
+      const session = await request("/auth/v1/token?grant_type=password", "POST",
+        {email:$("#email").value.trim(), password:$("#password").value});
+      token = session.access_token;
+    } catch {
+      $("#password").value = "";
+      return status("Đăng nhập chưa thành công. Kiểm tra tài khoản và kết nối.", true);
+    }
+    $("#login").reset();
+    let me;
+    try { me = await request("me"); }
+    catch (error) { token = null; throw error; }
+    $("#identity").textContent = me.email || me.id;
+    $("#signin").hidden = true;
+    $("#account").hidden = false;
+    const now = new Date();
+    $("#day").value = new Date(now - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    addItem();
+    await show("profile");
+  });
+};
+
+$("#profile").onsubmit = event => {
+  event.preventDefault();
+  if (loaded) run(async () => {
+    await request("profile", "PUT", values($("#profile")));
+    status("Đã lưu hồ sơ.");
+  });
+};
+
+function saveNew(form, path, read, assignIds) {
+  form.onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      const draft = read();
+      const fingerprint = JSON.stringify(draft);
+      let previous = pending.get(form);
+      if (previous?.fingerprint !== fingerprint) {
+        previous = {fingerprint, body:assignIds(draft)};
+        pending.set(form, previous);
+      }
+      const {created} = await request(path, "POST", previous.body);
+      pending.delete(form);
+      form.reset();
+      if (form.id === "plan") {
+        $("#items").replaceChildren();
+        addItem();
+      }
+      try { await show(active); }
+      catch (error) {
+        if (error.status === 401) throw error;
+        return status("Đã lưu. Hãy tải lại để xem danh sách mới.", true);
+      }
+      status(created ? "Đã lưu thành công." : "Dữ liệu đã có, không tạo bản sao.");
+    });
+  };
+}
+
+saveNew($("#plan"), "meal-plans", () => ({
+  title:$("#plan").elements.title.value.trim(), day:$("#plan").elements.day.value || null,
+  items:Array.from($("#items").children, values)
+}), draft => ({...draft, plan_id:crypto.randomUUID(),
+  items:draft.items.map(item => ({...item, item_id:crypto.randomUUID()}))}));
+saveNew($("#entry"), "diary", () => {
+  if (!$("#day").value) throw {code:"invalid_query"};
+  return {...values($("#entry")), day:$("#day").value};
+}, draft => ({...draft, entry_id:crypto.randomUUID()}));
+
+fillMeals($("#entry select"));
+$("#add").onclick = addItem;
+$("#day").onchange = () => run(() => show("diary"));
+$("#retry").onclick = () => run(() => show(active));
+for (const button of document.querySelectorAll("nav button")) {
+  button.onclick = () => run(() => show(button.dataset.page));
+}
+$("#logout").onclick = () => run(async () => {
+  const closing = request("/auth/v1/logout?scope=local", "POST");
   clearSession();
-  login.elements[0].disabled = true;
-  try {
-    await request("/auth/v1/logout?scope=local", { method: "POST", token });
-    statusLine.textContent = "Đã đăng xuất.";
-  } catch {
-    statusLine.textContent = "Đã đóng phiên trên thiết bị. Chưa xác nhận đăng xuất trên máy chủ.";
-  } finally {
-    login.elements[0].disabled = false;
-  }
+  try { await closing; status("Đã đăng xuất."); }
+  catch { status("Đã đóng phiên tại đây. Chưa xác nhận đăng xuất trên máy chủ.", true); }
 });
-window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
