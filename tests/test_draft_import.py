@@ -17,3 +17,7 @@ class DraftImportTests(unittest.TestCase):
             self.assertEqual(profile["name"], preview["profile"]["name"])
             plan = validate_plan(preview["plan"].copy())
             self.assertEqual(plan["items"], preview["plan"]["items"])
+
+    def test_choose_compare_cancel_and_switch_accounts(self):
+        root = Path(__file__).resolve().parents[1]
+        subprocess.run(["node", "tests/draft_preview.cjs"], cwd=root, check=True)

@@ -147,3 +147,35 @@ nguyên kết quả lần đọc đầu cho cùng lần nhập. Chưa có thao t
 
 Kiểm thử tự động dùng Node.js 18+ và Python:
 `python3 -m unittest discover -s tests -p test_draft_import.py -v`.
+
+## 3.2 và 3.3 · Chọn và so sánh bản nháp
+
+Chạy `python3 demo.py`. Dùng cửa sổ thường, cùng hồ sơ trình duyệt và cổng
+8011 cho cả [Planner](http://127.0.0.1:8011/) và
+[Góc học viên](http://127.0.0.1:8011/profile.html). Tải lại trang sau khi cập nhật.
+
+1. Tạo bản nháp TEST30, đặt tên Trung Demo, cân nặng 68 kg, để trống ghi chú.
+   Thêm hai món tính bằng gram. Đóng tab Planner.
+2. Đăng nhập học viên A. Lưu hồ sơ thử với tên A, cân nặng 70 kg và ghi chú
+   “Giữ lại”. Bản nháp không tự nhập khi đăng nhập.
+3. Trong Hồ sơ, chọn **Nhập từ bản nháp trên thiết bị này**, chọn TEST30,
+   xác nhận tài khoản A và bấm **Xem trước**. Kiểm tra mã và tài khoản đích.
+   Đổi mã phải ẩn bản so sánh và yêu cầu xác nhận lại.
+4. Mở **Hồ sơ sau khi ghép**. Ban đầu phải thấy 70 kg. Chọn cân nặng từ
+   bản nháp để xem 68 kg. Tên A và ghi chú cũ phải còn. Bỏ chọn để trở về
+   70 kg. Kiểm tra thứ tự, lượng và cách chế biến trong thực đơn.
+5. Bấm **Hủy nhập**. Hồ sơ vẫn là 70 kg. Kiểm tra lịch sử API không có
+   PUT hoặc POST mới từ lúc mở trình chọn. Mở lại TEST30 ở Planner để
+   xác nhận bản nháp vẫn là 68 kg.
+6. Mở lại xem trước, đăng xuất, vào B. Không còn lựa chọn, xác nhận hay
+   thông tin hồ sơ của A. Các mã vẫn có thể xuất hiện trên cùng trình duyệt
+   vì bản nháp dùng chung bộ nhớ của trang. Dùng hồ sơ trình duyệt riêng
+   nếu nhiều người dùng chung máy.
+7. Dùng cửa sổ riêng tư mới chưa mở Planner để thử trạng thái chưa có bản nháp.
+
+Bản so sánh dùng hồ sơ đã tải hoặc lưu thành công gần nhất. Các thay đổi chưa
+lưu trên biểu mẫu không tham gia so sánh. Trường còn thiếu trên tài khoản
+được chọn sẵn nếu bản nháp có dữ liệu. Trường đã có chỉ đổi khi người dùng
+chọn. Nếu bản nháp thiếu tên, cần có tên trên tài khoản để xem trước.
+Bước này chưa ghi hồ sơ hay thực đơn. Chạy `node tests/draft_preview.cjs`
+để kiểm tra logic với bộ nhớ chỉ đọc và giao diện mô phỏng.

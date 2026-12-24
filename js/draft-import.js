@@ -41,9 +41,11 @@ const EmpowerFitDrafts = (() => {
     return value;
   }
 
-  function profileFrom(client) {
+  function profileFrom(client, allowBlankName) {
     check(record(client), 'Thiếu hồ sơ bản nháp');
-    const profile = {name: text(client.name, 'Client Name')};
+    const profile = {};
+    const blank = client.name == null || (typeof client.name === 'string' && !client.name.trim());
+    if (!allowBlankName || !blank) profile.name = text(client.name, 'Client Name');
     for (const [key, max] of Object.entries({age: 120, height: 300, weight: 600})) {
       if (client[key] != null && client[key] !== '') profile[key] = number(client[key], key, max);
     }
@@ -84,12 +86,12 @@ const EmpowerFitDrafts = (() => {
     return result;
   }
 
-  function read(code = '', storage = localStorage) {
+  function read(code = '', storage = localStorage, {allowBlankName = false} = {}) {
     check(typeof code === 'string' && /^[A-Za-z0-9_-]{0,64}$/.test(code), 'Mã học viên không hợp lệ');
     const key = code ? 'empowerfit_draft:' + code : 'empowerfit_state';
     const draft = readJSON(storage, key);
     check(draft, 'Không tìm thấy bản nháp ' + key);
-    const profile = profileFrom(draft.client);
+    const profile = profileFrom(draft.client, allowBlankName);
     const meals = draft.meals;
     check(record(meals) && Object.keys(meals).every(k => MEAL_SLOTS.some(slot => slot.id === k)),
       'Cấu trúc bữa ăn không hợp lệ');

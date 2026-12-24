@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/css/student.css">
   <script src="/js/foods.js?v=15" defer></script>
   <script src="/js/draft-import.js" defer></script>
+  <script src="/js/draft-preview.js" defer></script>
   <script src="/js/student-profile.js" defer></script>
 </head>
 <body>
@@ -34,6 +35,34 @@
         <button data-page="plans">Thực đơn</button>
         <button data-page="diary">Nhật ký</button>
       </nav>
+      <section id="draftPanel" hidden aria-label="Bản nháp trên thiết bị">
+        <button id="openDraft" class="light" aria-expanded="false" aria-controls="draftBox">Nhập từ bản nháp trên thiết bị này</button>
+        <div id="draftBox" class="card" hidden>
+          <div class="row">
+            <h2>Chọn bản nháp</h2>
+            <button class="light" id="cancelDraft">Hủy nhập</button>
+          </div>
+          <p>Tài khoản đích · <strong id="draftTarget"></strong></p>
+          <p>Mã chỉ dùng để tìm bản nháp trong trình duyệt này. Chỉ chọn dữ liệu của bạn.</p>
+          <div id="draftPicker">
+            <label>Bản nháp trên thiết bị<select id="draftCode" autocomplete="off"></select></label>
+            <label class="tick"><input type="checkbox" id="confirmTarget" autocomplete="off">Tôi xác nhận đúng tài khoản đích</label>
+            <button id="previewDraft" disabled>Xem trước</button>
+          </div>
+          <p id="draftMessage" role="status"></p>
+          <div id="draftReview" hidden>
+            <h3>So sánh hồ sơ</h3>
+            <p>Chọn ô để dùng giá trị từ bản nháp. Các mục còn lại giữ dữ liệu đã lưu trên tài khoản.</p>
+            <div class="comparison headings"><strong>Đã lưu</strong><strong>Bản nháp</strong></div>
+            <div id="draftFields"></div>
+            <p id="draftSummary" role="status"></p>
+            <details><summary>Hồ sơ sau khi ghép</summary><dl id="draftResult"></dl></details>
+            <h3 id="draftMealTitle"></h3>
+            <div id="draftMeals"></div>
+            <p class="draftNotice">Chỉ xem trước. Chưa có dữ liệu nào được ghi vào tài khoản hoặc bản nháp.</p>
+          </div>
+        </div>
+      </section>
       <form class="card page" id="profile" autocomplete="off">
         <h2>Hồ sơ của tôi</h2>
         <div class="grid">

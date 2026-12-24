@@ -43,3 +43,23 @@ article,#identity{overflow-wrap:anywhere}
   header a{font-size:.8rem}
   .brand{font-size:1.1rem;gap:6px}
 }
+
+/* Local draft preview */
+#draftPanel{overflow-wrap:anywhere}
+#draftPicker{margin:18px 0}
+#draftBox h2{margin:0}
+#draftBox h3{margin:24px 0 6px}
+#draftBox button:disabled{cursor:not-allowed}
+#draftBox .tick{display:flex;align-items:center;gap:10px;min-height:44px;margin:6px 0;cursor:pointer}
+.tick input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--green)}
+#draftBox .comparison,#draftResult{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.comparison{padding:10px 12px;border-top:1px solid var(--line);white-space:pre-wrap}
+.comparison.headings{background:#e6efe6;border:0;border-radius:12px 12px 0 0;margin-top:16px}
+.comparison small{display:block;color:#50655c;font-weight:650}
+.comparison.changed{background:#fff7e5}
+.comparison.picked,.draftNotice{background:#eff8dc}
+#draftFields .tick{margin:0;font-size:1rem}
+#draftResult dd{margin:0;font-weight:650;white-space:pre-wrap}
+#draftBox details{margin-top:12px}
+#draftMessage.error{color:#922f11}
+.draftNotice{border-radius:12px;padding:14px;margin-top:18px}

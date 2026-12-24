@@ -18,6 +18,7 @@ function status(text, error = false) {
 }
 
 function clearSession() {
+  draftPreview.reset();
   token = null;
   loaded = false;
   pending.clear();
@@ -118,6 +119,7 @@ async function listAll(path, key) {
 }
 
 async function show(page) {
+  draftPreview.reset();
   active = page;
   for (const el of document.querySelectorAll(".page")) el.hidden = el.id !== page;
   for (const button of document.querySelectorAll("nav button")) {
@@ -128,6 +130,7 @@ async function show(page) {
     $("#profile").hidden = true;
     const {profile} = await request("profile");
     for (const f of $("#profile").querySelectorAll("[name]")) f.value = profile?.[f.name] ?? "";
+    draftPreview.attach(profile, $("#identity").textContent);
     loaded = true;
     $("#profile").hidden = false;
     status(profile ? "Đã tải hồ sơ." : "Tạo hồ sơ trước khi lưu thực đơn và nhật ký.");
@@ -179,7 +182,8 @@ $("#login").onsubmit = event => {
 $("#profile").onsubmit = event => {
   event.preventDefault();
   if (loaded) run(async () => {
-    await request("profile", "PUT", values($("#profile")));
+    const {profile} = await request("profile", "PUT", values($("#profile")));
+    draftPreview.attach(profile, $("#identity").textContent);
     status("Đã lưu hồ sơ.");
   });
 };
@@ -222,6 +226,7 @@ saveNew($("#entry"), "diary", () => {
   return {...values($("#entry")), day:$("#day").value};
 }, draft => ({...draft, entry_id:crypto.randomUUID()}));
 
+const draftPreview = createDraftPreview($, meals);
 fillMeals($("#entry select"));
 $("#add").onclick = addItem;
 $("#day").onchange = () => run(() => show("diary"));
