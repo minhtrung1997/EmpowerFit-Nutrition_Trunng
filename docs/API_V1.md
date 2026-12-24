@@ -107,3 +107,43 @@ Trong repo đầy đủ, cài các gói từ `requirements.txt` rồi chạy
 `python -m unittest discover -s tests`. Bộ test HTTP dùng Starlette
 TestClient và dữ liệu mô phỏng. Hai bài SQL chạy trên cơ sở dữ liệu
 thử biệt lập. Không tạo tài khoản giả trên dự án thật để chạy bài SQL.
+
+## 3.1 · Kiểm tra bản nháp tại chỗ
+
+Chạy `python3 demo.py`. Trong Planner http://127.0.0.1:8011/ mở mã TEST30,
+điền Client Name, thêm hai món tính bằng gram vào cùng bữa và một món vào
+bữa khác. Chờ lưu xong rồi đóng tab Planner. Dùng cùng hồ sơ trình duyệt
+để mở http://127.0.0.1:8011/profile.html và tải lại trang. Không cần đăng nhập.
+
+Sau khi trang tải xong, mở DevTools → Network, xóa danh sách yêu cầu.
+Ở Console, dùng dữ liệu thử và chạy:
+
+```js
+{
+  const key = 'empowerfit_draft:TEST30';
+  const before = localStorage.getItem(key);
+  const preview = EmpowerFitDrafts.read('TEST30');
+  console.log(preview.profile.name, preview.mealCounts);
+  console.table(preview.plan?.items);
+  console.log('Bản gốc nguyên vẹn', before === localStorage.getItem(key));
+}
+```
+
+Kết quả đúng có sáu ô đếm, thứ tự position 0, 1 rồi bắt đầu lại ở 0 cho
+bữa khác. Bản gốc nguyên vẹn trả về true. Lệnh đọc không phát sinh request.
+Dùng `EmpowerFitDrafts.read()` cho bản chưa gán mã. Thử JSON lỗi bằng kho
+giả, không sửa localStorage thật:
+
+```js
+EmpowerFitDrafts.read('TEST30', {getItem: () => '{'})
+```
+
+Cần tên học viên hợp lệ. Bản chỉ có hồ sơ trả về plan bằng null. Đơn vị
+lấy từ món, danh mục Planner hoặc cache món Việt. Nếu thiếu đơn vị hoặc
+gặp ml, dừng và báo lỗi để tránh đổi sai định lượng. API v1 nhận g và
+serving, tối đa 100 món. Chỉ profile và plan là dữ liệu cho API, mealCounts
+dùng cho giao diện. Mỗi lần đọc tạo UUID mới. Khi triển khai gửi lại, giữ
+nguyên kết quả lần đọc đầu cho cùng lần nhập. Chưa có thao tác gửi ở bước này.
+
+Kiểm thử tự động dùng Node.js 18+ và Python:
+`python3 -m unittest discover -s tests -p test_draft_import.py -v`.
