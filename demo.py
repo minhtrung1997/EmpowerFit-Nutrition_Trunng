@@ -2,11 +2,10 @@
 import json
 import secrets
 import threading
-import webbrowser
 from uuid import uuid4
 
 from empowerfit_mcp.student_api import Problem
-from server import Handler, ROOT, local_server
+from server import Handler, ROOT, launch_local
 
 
 class DemoData:
@@ -104,8 +103,4 @@ class DemoHandler(Handler):
 
 
 if __name__ == "__main__":
-    with local_server(0, DemoHandler) as server:
-        url = f"http://127.0.0.1:{server.server_port}/profile.html"
-        print("EmpowerFit DEMO | " + url + " | Ctrl+C to stop", flush=True)
-        webbrowser.open(url)
-        server.serve_forever()
+    launch_local("demo", DemoHandler)

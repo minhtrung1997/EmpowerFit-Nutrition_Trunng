@@ -9,6 +9,6 @@ goto done
 python demo.py
 :done
 if errorlevel 1 (
-    echo Python 3.10 or newer is required. See docs/API_V1.md.
+    echo Check the error above and Python 3.10+. See docs/API_V1.md.
     pause
 )

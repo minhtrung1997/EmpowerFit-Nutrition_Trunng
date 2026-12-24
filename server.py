@@ -110,6 +110,44 @@ def local_server(port, handler=Handler, host="127.0.0.1"):
     return ThreadingHTTPServer((host, port), partial(handler, directory=str(ROOT)))
 
 
+def launch_local(mode, handler):
+    """Keep each local planner on a stable browser origin."""
+    import errno
+    import webbrowser
+
+    ports = {}
+    for name, default in (("demo", "8011"), ("live", "8012")):
+        key = f"EMPOWERFIT_{name.upper()}_PORT"
+        value = os.environ.get(key, default)
+        if not (value.isascii() and value.isdecimal() and len(value) <= 5 and 1 <= int(value) <= 65535):
+            raise SystemExit(f"{key} must be an integer from 1 to 65535.")
+        ports[name] = int(value)
+    if ports["demo"] == ports["live"]:
+        raise SystemExit("EMPOWERFIT_DEMO_PORT and EMPOWERFIT_LIVE_PORT must be different.")
+
+    port = ports[mode]
+    origin = f"http://127.0.0.1:{port}"
+    try:
+        server = local_server(port, handler)
+    except OSError as error:
+        reason = "port already in use" if error.errno == errno.EADDRINUSE else str(error)
+        raise SystemExit(
+            f"EmpowerFit {mode.upper()} | {origin} | {reason}. "
+            f"Stop the other server or set EMPOWERFIT_{mode.upper()}_PORT. "
+            "Changing ports changes which local drafts are visible."
+        ) from None
+
+    with server:
+        url = origin + "/profile.html"
+        label = "LIVE | Supabase writes are real" if mode == "live" else "DEMO"
+        print(f"EmpowerFit {label} | {url} | Planner: {origin}/ | Ctrl+C to stop", flush=True)
+        webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8000))
     if os.environ.get("EMPOWERFIT_MCP_TOKEN") or any(k.startswith("EMPOWERFIT_OAUTH_") for k in os.environ):

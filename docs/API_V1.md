@@ -4,6 +4,34 @@ Cần Python 3.10 trở lên và trình duyệt hiện đại. Chạy từ thư 
 `server.py`. Bản thử dùng thư viện chuẩn Python, không cần khóa MCP hay
 cài thêm gói. Đóng cửa sổ máy chủ hoặc nhấn Ctrl+C để dừng.
 
+## Bản nháp trên máy và cổng cố định
+
+| Lệnh | Planner | Biến môi trường |
+|---|---|---|
+| `python3 demo.py` | http://127.0.0.1:8011/ | `EMPOWERFIT_DEMO_PORT` |
+| `python3 live.py` | http://127.0.0.1:8012/ | `EMPOWERFIT_LIVE_PORT` |
+
+Hai lệnh tự mở `/profile.html`. Để thử bản nháp, mở **Planner** theo bảng
+trên trong cùng hồ sơ trình duyệt, dùng cửa sổ thường. Nhập mã `TEST30`,
+chọn **Mở bản nháp theo mã**, nhập tên giả vào Client Name rồi đóng tab.
+Dừng máy chủ, chạy lại cùng lệnh và mở lại đúng mã. Tên phải còn.
+Thử mã đó ở chế độ kia để kiểm tra hai bản nháp độc lập. Không cần đăng nhập.
+
+Trình duyệt lưu bản nháp trong `localStorage` theo giao thức, tên máy và
+cổng. Tab mới có thể quên mã đang mở vì mã này ở `sessionStorage`.
+Nếu cổng bận, dừng tiến trình cũ rồi chạy lại. Ứng dụng không tự đổi cổng.
+Dùng hai cổng khác nhau từ 1 đến 65535 và giữ nguyên cấu hình giữa các lần
+chạy. Tránh dùng lại cổng của chế độ kia, kể cả khi đã tắt máy chủ đó.
+
+**Tìm bản nháp cũ**. Xem lịch sử trình duyệt để tìm địa chỉ đúng chế độ.
+Ví dụ, nếu demo từng chạy ở `http://127.0.0.1:54321`, trên Linux chạy
+`EMPOWERFIT_DEMO_PORT=54321 python3 demo.py` rồi mở http://127.0.0.1:54321/
+và chọn lại mã cũ hoặc **Mở bản nháp chưa gán mã**. Với live, dùng
+`EMPOWERFIT_LIVE_PORT=54321 python3 live.py` nếu đó là cổng live cũ.
+Dùng đúng tên máy cũ (`localhost` khác `127.0.0.1`). Cấu hình trên chỉ áp dụng
+cho lần chạy đó. Bản nháp không tự chuyển cổng hay đồng bộ lên Supabase.
+Nếu đã xóa dữ liệu trang, quay lại cổng cũ cũng không khôi phục được.
+
 ## Thử trước với dữ liệu mô phỏng
 
 Trên Windows, mở `1-DEMO.cmd` trong gói đã giải nén. Trên macOS hoặc Linux,
