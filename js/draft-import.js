@@ -156,5 +156,26 @@ const EmpowerFitDrafts = (() => {
       ({...row, item_id:await contentId([id, i])})))};
   }
 
-  return Object.freeze({read, forAccount});
+  // A receipt is a hint only. Never use stored data to choose the owner or POST body.
+  async function pendingImport(owner, title) {
+    const key = "empowerfit_import:" + await contentId(["pending/v1", owner, title]);
+    return {
+      read() {
+        try { return localStorage.getItem(key); }
+        catch { return null; }
+      },
+      start(id) {
+        try { localStorage.setItem(key, id); }
+        catch { return false; }
+        return true;
+      },
+      finish(id) {
+        try {
+          if (localStorage.getItem(key) === id) localStorage.removeItem(key);
+        } catch { /* A server match also resolves a stale receipt. */ }
+      }
+    };
+  }
+
+  return Object.freeze({read, forAccount, pendingImport});
 })();

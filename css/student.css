@@ -63,3 +63,9 @@ article,#identity{overflow-wrap:anywhere}
 #draftBox details{margin-top:12px}
 #draftMessage.error{color:#922f11}
 .draftNotice{border-radius:12px;padding:14px;margin-top:18px}
+
+#draftConflict{width:min(34rem,94vw);padding:24px;border:1px solid var(--line);border-radius:20px;color:inherit;overflow-wrap:anywhere}
+#draftConflict::backdrop{background:rgb(12 42 33 / 48%)}
+#draftConflict .row{margin-top:20px;gap:8px}
+#draftConflict button{flex:1 1 9rem}
+#draftOutcome.error{color:#922f11}

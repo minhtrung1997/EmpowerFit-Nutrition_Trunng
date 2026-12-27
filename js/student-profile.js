@@ -232,8 +232,48 @@ function fillProfile(profile) {
   for (const f of $("#profile").querySelectorAll("[name]")) f.value = profile?.[f.name] ?? "";
 }
 
+// The dialog sits outside the inert main element. Escape always cancels, even
+// when a previous invocation ended with an explicit "create" decision.
+function resolvePlanConflict(body, saved, uncertain, hasProfile) {
+  const dialog = $("#draftConflict");
+  dialog.returnValue = "cancel";
+  $("#conflictTitle").textContent = uncertain ? "Lần nhập trước chưa được xác nhận" : "Thực đơn đã thay đổi";
+  $("#conflictDetail").textContent = uncertain
+    ? body.title + " có một lần nhập khác bị gián đoạn. Hãy kiểm tra mục Thực đơn trước khi tạo mới."
+    : body.title + " đã có trên tài khoản. Lần lưu gần nhất có " + saved.items.length +
+      " món. Lựa chọn hiện tại có " + body.items.length + " món và nội dung khác.";
+  $("#keepPlan").textContent = saved ? "Giữ thực đơn đã lưu" : "Bỏ qua thực đơn";
+  $("#conflictEffect").textContent = "Tạo mới vẫn giữ các thực đơn cũ. " +
+    (hasProfile ? "Nếu tiếp tục, các trường hồ sơ đã chọn cũng sẽ được lưu. " : "") +
+    "Hủy nhập để quay lại mà không ghi dữ liệu.";
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue), {once:true});
+    dialog.showModal();
+  });
+}
+
+async function prepareImport(plan, hasProfile) {
+  const body = await EmpowerFitDrafts.forAccount(plan, ownerId);
+  const receipt = await EmpowerFitDrafts.pendingImport(ownerId, body.title);
+  // Include imports made before receipts existed and on other devices.
+  const saved = (await listAll("meal-plans", "plans")).filter(p => p.title === body.title);
+  const previous = receipt.read();
+  const known = saved.some(p => p.plan_id === body.plan_id);
+  const uncertain = previous && previous !== body.plan_id && !saved.some(p => p.plan_id === previous);
+  if (!known && (uncertain || (saved.length && previous !== body.plan_id))) {
+    const choice = await resolvePlanConflict(body, saved.at(-1), uncertain, hasProfile);
+    if (choice !== "create") return {choice};
+  }
+  return {choice:"create", body, receipt};
+}
+
 function importDraft(current, profile, plan, ui) {
   return run(async () => {
+    // Resolve conflicts before the first PUT so cancellation is side-effect free.
+    const prepared = plan ? await prepareImport(plan, Boolean(profile)) : null;
+    if (prepared && !["create", "keep"].includes(prepared.choice)) {
+      return status("Đã hủy lần nhập này. Không ghi dữ liệu mới.");
+    }
     let result = "Giữ nguyên hồ sơ.";
     if (profile) {
       // PUT replaces the entire profile. Reject a stale comparison before overwriting.
@@ -248,14 +288,22 @@ function importDraft(current, profile, plan, ui) {
       ui.savedProfile(saved);
       result = "Đã lưu hồ sơ.";
     }
-    if (plan) {
+    if (prepared?.choice === "keep") {
+      result += " Không nhập thêm thực đơn.";
+    } else if (prepared) {
+      const {body, receipt} = prepared;
+      const tracked = receipt.start(body.plan_id);
       try {
-        const body = await EmpowerFitDrafts.forAccount(plan, ownerId);
         const {created} = await request("meal-plans", "POST", body);
+        receipt.finish(body.plan_id);
         result += created ? " Đã lưu thực đơn gồm " + plan.items.length + " món." :
           " Thực đơn đã có, không tạo bản sao.";
       } catch (error) {
-        const progress = result + " Chưa xác nhận được việc lưu thực đơn. ";
+        // A definitive rejection is not a lost acknowledgment.
+        if ([400, 401, 403, 409, 413, 422].includes(error.status)) receipt.finish(body.plan_id);
+        const progress = result + " Chưa xác nhận được việc lưu thực đơn. " +
+          (tracked ? "Khi mở lại, chọn cùng bản nháp và các món cũ để thử lại. " :
+            "Không lưu được dấu lần nhập trên máy. Hãy kiểm tra Thực đơn trước khi thử lại. ");
         if (error.status !== 401) ui.retryPlan(progress);
         throw Object.assign(error, {progress});
       }
