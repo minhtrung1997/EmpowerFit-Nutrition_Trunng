@@ -123,7 +123,7 @@ const EmpowerFitDrafts = (() => {
       });
     }
 
-    // One preview owns one set of IDs. A future retry must reuse that preview.
+    // Temporary preview IDs also account for the UUIDs in the API size limit.
     const plan = items.length ? {
       plan_id: crypto.randomUUID(), title: code ? 'Bản nháp ' + code : 'Bản nháp trên thiết bị',
       ...settings(draft), items,
@@ -133,5 +133,28 @@ const EmpowerFitDrafts = (() => {
     return {profile, plan, mealCounts};
   }
 
-  return Object.freeze({read});
+  // Stable UUIDv8 values for the same account and selected content, even after reload.
+  async function contentId(value) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value)));
+    const bytes = new Uint8Array(digest, 0, 16);
+    bytes[6] = (bytes[6] & 15) | 128;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join("-");
+  }
+
+  async function forAccount({plan_id, items, ...settings}, owner) {
+    check(owner, "Thiếu tài khoản đích");
+    const positions = new Map();
+    const rows = items.map(({item_id, ...row}) => {
+      row.position = positions.get(row.meal) ?? 0;
+      positions.set(row.meal, row.position + 1);
+      return row;
+    });
+    const id = await contentId(["EmpowerFit/import/v1", owner, settings, rows]);
+    return {...settings, plan_id:id, items:await Promise.all(rows.map(async (row, i) =>
+      ({...row, item_id:await contentId([id, i])})))};
+  }
+
+  return Object.freeze({read, forAccount});
 })();

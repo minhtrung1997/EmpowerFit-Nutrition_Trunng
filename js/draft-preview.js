@@ -25,7 +25,36 @@ function mergeDraftProfile(current, incoming, selected) {
   return merged;
 }
 
-function createDraftPreview($, meals) {
+function createDraftPreview($, meals, onSave) {
+  const save = $("#saveDraft"), outcome = $("#draftOutcome");
+  let selection;
+
+  function updateSave() {
+    const {profile, fields, items} = selection;
+    save.disabled = !profile.name || (!fields && !items.size);
+    save.textContent = "Xác nhận nhập · " + fields + " trường · " + items.size + " món";
+  }
+
+  save.onclick = () => {
+    if (!selection || save.disabled || review.hidden || !confirm.checked ||
+        selection.code !== code.value || !target) return;
+    const {profile, fields, plan, items} = selection;
+    const chosen = items.size ? {...plan, items:plan.items.filter(item => items.has(item))} : null;
+    return onSave(current, fields ? profile : null, chosen, {
+      savedProfile(value) {
+        current = value;
+        selection.fields = 0;
+      },
+      retryPlan(text) {
+        for (const input of review.querySelectorAll("input")) input.disabled = true;
+        save.textContent = "Thử lại thực đơn";
+        $("#cancelDraft").textContent = "Đóng";
+        outcome.classList.add("error");
+        outcome.textContent = text;
+      },
+      close
+    });
+  };
   const panel = $("#draftPanel"), box = $("#draftBox"), open = $("#openDraft");
   const code = $("#draftCode"), confirm = $("#confirmTarget"), preview = $("#previewDraft");
   const review = $("#draftReview"), message = $("#draftMessage");
@@ -38,6 +67,11 @@ function createDraftPreview($, meals) {
   }
 
   function clearReview() {
+    selection = null;
+    save.disabled = true;
+    outcome.textContent = "";
+    outcome.classList.remove("error");
+    $("#cancelDraft").textContent = "Hủy nhập";
     review.hidden = true;
     message.textContent = "";
     message.classList.remove("error");
@@ -84,6 +118,9 @@ function createDraftPreview($, meals) {
     const result = $("#draftResult");
     function update() {
       const merged = mergeDraftProfile(current, incoming, selected);
+      selection.profile = merged;
+      selection.fields = selected.size;
+      updateSave();
       result.replaceChildren();
       for (const [key, label] of Object.entries(draftLabels)) {
         result.append(node("dt", label), node("dd", format(key, merged[key])));
@@ -138,7 +175,18 @@ function createDraftPreview($, meals) {
       group.append(node("strong", label));
       for (const item of rows) {
         const unit = item.unit === "g" ? "g" : "khẩu phần";
-        group.append(node("p", item.food + " · " + item.quantity + " " + unit + " · " + methods[item.cooking_method]));
+        const label = node("label", item.food + " · " + item.quantity + " " + unit + " · " + methods[item.cooking_method]);
+        label.className = "tick";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = true;
+        input.onchange = () => {
+          if (input.checked) selection.items.add(item);
+          else selection.items.delete(item);
+          updateSave();
+        };
+        label.append(input);
+        group.append(label);
       }
       $("#draftMeals").append(group);
     }
@@ -179,6 +227,7 @@ function createDraftPreview($, meals) {
     try {
       const id = code.value === "@legacy" ? "" : code.value;
       const draft = EmpowerFitDrafts.read(id, localStorage, {allowBlankName: Boolean(current.name)});
+      selection = {code: code.value, plan:draft.plan, items:new Set(draft.plan?.items ?? [])};
       compare(draft.profile);
       listMeals(draft.plan);
       review.hidden = false;

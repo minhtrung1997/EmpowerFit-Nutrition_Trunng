@@ -21,3 +21,22 @@ class DraftImportTests(unittest.TestCase):
     def test_choose_compare_cancel_and_switch_accounts(self):
         root = Path(__file__).resolve().parents[1]
         subprocess.run(["node", "tests/draft_preview.cjs"], cwd=root, check=True)
+
+    def test_confirm_and_retry_over_http(self):
+        from threading import Thread
+        from demo import DemoHandler, DemoData
+        from server import local_server
+
+        class Handler(DemoHandler):
+            backend = DemoData()
+
+        root = Path(__file__).resolve().parents[1]
+        with local_server(0, Handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                subprocess.run(["node", "tests/draft_preview.cjs", f"http://127.0.0.1:{server.server_port}"],
+                               cwd=root, check=True, timeout=25)
+            finally:
+                server.shutdown()
+                thread.join()

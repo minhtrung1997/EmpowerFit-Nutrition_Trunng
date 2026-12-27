@@ -97,3 +97,89 @@ choose("TEST30");
 assert.equal(result()[0], "Test");
 assert.equal(result()[7], "—");
 assert.equal(data.get("empowerfit_draft:TEST30"), JSON.stringify(draft));
+
+// Exercise the actual controller and request helper against the loopback demo.
+async function testImport(origin) {
+  const writes = [];
+  let loseReply = true;
+  for (const key of ["main", "#profile button", "#entry select"]) elements.set(key, new Element());
+  Element.prototype.querySelectorAll = () => [];
+  Element.prototype.prepend = function(child) { this.children.unshift(child); };
+  context.document.querySelector = $;
+  context.document.querySelectorAll = () => [];
+  context.window = {addEventListener() {}};
+  context.AbortSignal = AbortSignal;
+  context.fetch = async (path, options) => {
+    const res = await fetch(origin + path, options);
+    if (path.startsWith("/api/v1/") && options.method !== "GET") {
+      writes.push([options.method, path, JSON.parse(options.body)]);
+      if (path.endsWith("meal-plans") && loseReply) {
+        loseReply = false;
+        assert.equal(res.status, 201);
+        await res.json();
+        throw new Error("Response lost");
+      }
+    }
+    return res;
+  };
+  vm.runInContext(fs.readFileSync("js/student-profile.js", "utf8"), context);
+  const run = source => vm.runInContext(source, context);
+  async function login(account) {
+    await run(`(async () => {
+      config = {url:"", key:"demo"};
+      token = (await request("/auth/v1/token?grant_type=password","POST",{email:"${account}"})).access_token;
+      const me = await request("me");
+      ownerId = me.id;
+      $("#identity").textContent = me.email;
+      await show("profile");
+    })()`);
+    $("#openDraft").onclick();
+    choose("T");
+  }
+  const raw = JSON.stringify({client:{name:"Test", weight:68}, meals:{lunch:[
+    {food:"Skip", grams:50, unit:"g"}, {food:"Keep", grams:1, unit:"serving"}]}});
+  data.set("empowerfit_draft:T", raw);
+  function untick(input) { input.checked = false; input.onchange(); }
+  const skip = i => untick($("#draftMeals").children[0].children[i + 1].children[0]);
+  const field = i => $("#draftFields").children[i].children[1].children[1].children[0];
+  const save = $("#saveDraft");
+  await login("A");
+  skip(0);
+  assert.equal(writes.length, 0);
+  await save.onclick();
+  assert.match($("#draftOutcome").textContent, /Đã lưu hồ sơ/);
+  assert.equal(save.textContent, "Thử lại thực đơn");
+  await save.onclick();
+  assert.match($("#status").textContent, /không tạo bản sao/);
+  assert.deepEqual(writes.map(w => w[1]), ["/api/v1/profile", "/api/v1/meal-plans", "/api/v1/meal-plans"]);
+  assert.deepEqual(writes[1], writes[2]);
+  assert.deepEqual(writes[1][2].items.map(i => [i.food, i.position]), [["Keep",0]]);
+  await login("A");
+  skip(0);
+  await save.onclick();
+  assert.equal(writes.length, 4);
+  assert.deepEqual(writes[3], writes[1]);
+  assert.equal((await run('request("meal-plans")')).plans.length, 1);
+  assert.equal((await run('request("diary?day=2026-12-27")')).entries.length, 0);
+  await login("B");
+  assert.equal((await run('request("meal-plans")')).plans.length, 0);
+  skip(0);
+  skip(1);
+  untick(field(4));
+  await save.onclick();
+  assert.equal(writes.length, 5);
+  assert.equal(writes[4][2].weight, null);
+  await login("B");
+  untick(field(4));
+  skip(0);
+  await save.onclick();
+  assert.equal(writes.length, 6);
+  assert.notEqual(writes[5][2].plan_id, writes[1][2].plan_id);
+  assert.equal(data.get("empowerfit_draft:T"), raw);
+  await login("B");
+  await run('request("profile","PUT",{name:"Changed elsewhere"})');
+  await save.onclick();
+  assert.equal(writes.length, 7);
+  assert.match($("#status").textContent, /Hồ sơ đã thay đổi/);
+}
+if (process.argv[2]) testImport(process.argv[2]).catch(error => { console.error(error); process.exitCode = 1; });

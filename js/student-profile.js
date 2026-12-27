@@ -9,7 +9,7 @@ const messages = {
   invalid_query: "Hãy chọn ngày hợp lệ.",
   invalid_items: "Mỗi thực đơn cần từ 1 đến 100 món."
 };
-let config, token, active = "profile", busy = false, loaded = false;
+let config, token, ownerId, active = "profile", busy = false, loaded = false;
 const pending = new Map();
 
 function status(text, error = false) {
@@ -19,6 +19,7 @@ function status(text, error = false) {
 
 function clearSession() {
   draftPreview.reset();
+  ownerId = null;
   token = null;
   loaded = false;
   pending.clear();
@@ -39,8 +40,8 @@ async function run(action) {
     await action();
   } catch (error) {
     if (error.status === 401 && token) clearSession();
-    status(messages[error.code] || (error.status === 422 ? "Kiểm tra dữ liệu nhập. " + error.code :
-      "Chưa xác nhận được kết quả. Kiểm tra kết nối và tải lại dữ liệu trước khi thử lại."), true);
+    status((error.progress || "") + (messages[error.code] || (error.status === 422 ? "Kiểm tra dữ liệu nhập. " + error.code :
+      "Chưa xác nhận được kết quả. Kiểm tra kết nối và tải lại dữ liệu trước khi thử lại.")), true);
   } finally {
     busy = false;
     main.inert = false;
@@ -129,7 +130,7 @@ async function show(page) {
     loaded = false;
     $("#profile").hidden = true;
     const {profile} = await request("profile");
-    for (const f of $("#profile").querySelectorAll("[name]")) f.value = profile?.[f.name] ?? "";
+    fillProfile(profile);
     draftPreview.attach(profile, $("#identity").textContent);
     loaded = true;
     $("#profile").hidden = false;
@@ -169,6 +170,7 @@ $("#login").onsubmit = event => {
     let me;
     try { me = await request("me"); }
     catch (error) { token = null; throw error; }
+    ownerId = me.id;
     $("#identity").textContent = me.email || me.id;
     $("#signin").hidden = true;
     $("#account").hidden = false;
@@ -226,7 +228,44 @@ saveNew($("#entry"), "diary", () => {
   return {...values($("#entry")), day:$("#day").value};
 }, draft => ({...draft, entry_id:crypto.randomUUID()}));
 
-const draftPreview = createDraftPreview($, meals);
+function fillProfile(profile) {
+  for (const f of $("#profile").querySelectorAll("[name]")) f.value = profile?.[f.name] ?? "";
+}
+
+function importDraft(current, profile, plan, ui) {
+  return run(async () => {
+    let result = "Giữ nguyên hồ sơ.";
+    if (profile) {
+      // PUT replaces the entire profile. Reject a stale comparison before overwriting.
+      const {profile:latest} = await request("profile");
+      if (Object.keys(draftLabels).some(k => (latest?.[k] ?? null) !== (current[k] ?? null))) {
+        fillProfile(latest);
+        draftPreview.attach(latest, $("#identity").textContent);
+        return status("Hồ sơ đã thay đổi. Đã tải dữ liệu mới, hãy so sánh lại trước khi nhập.", true);
+      }
+      const {profile:saved} = await request("profile", "PUT", profile);
+      fillProfile(saved);
+      ui.savedProfile(saved);
+      result = "Đã lưu hồ sơ.";
+    }
+    if (plan) {
+      try {
+        const body = await EmpowerFitDrafts.forAccount(plan, ownerId);
+        const {created} = await request("meal-plans", "POST", body);
+        result += created ? " Đã lưu thực đơn gồm " + plan.items.length + " món." :
+          " Thực đơn đã có, không tạo bản sao.";
+      } catch (error) {
+        const progress = result + " Chưa xác nhận được việc lưu thực đơn. ";
+        if (error.status !== 401) ui.retryPlan(progress);
+        throw Object.assign(error, {progress});
+      }
+    }
+    ui.close();
+    status(result);
+  });
+}
+
+const draftPreview = createDraftPreview($, meals, importDraft);
 fillMeals($("#entry select"));
 $("#add").onclick = addItem;
 $("#day").onchange = () => run(() => show("diary"));
